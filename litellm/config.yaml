@@ -1,0 +1,74 @@
+# =============================================================================
+# LiteLLM gateway — alias → providers, PRIORITÉ PAR EXPIRY DE CRÉDIT (le plus tôt d'abord).
+# CHAT : 1) Anthropic direct (crédits ~10 déc) → 2) Bedrock (crédit AWS ~22 déc) → 3) Azure (payant, long-terme).
+# EMBEDDINGS : Azure text-embedding-3-small (1536) STABLE (Anthropic n'en fait pas ; Bedrock Titan=1024 → dim
+#   change à l'expiry = ré-embedding). Les projets utilisent SEULEMENT les alias (tier-standard / tier-premium / embed).
+# Bedrock : inference profile `eu.` obligatoire. Clés via .env : ANTHROPIC_API_KEY · AWS_* · AZURE_* · LANGFUSE_* · master.
+# =============================================================================
+
+model_list:
+  # ===== tier-standard (chat pas cher) : Anthropic → Bedrock → Azure =====
+  - model_name: tier-standard                 # PRIMAIRE = Anthropic direct (crédits ~10 déc)
+    litellm_params:
+      model: anthropic/claude-haiku-4-5-20251001
+      api_key: os.environ/ANTHROPIC_API_KEY
+  - model_name: tier-standard-bedrock         # fallback 1 = Bedrock (crédit AWS)
+    litellm_params:
+      model: bedrock/eu.anthropic.claude-haiku-4-5-20251001-v1:0
+      aws_region_name: eu-west-1
+  - model_name: tier-standard-azure           # fallback 2 = Azure (payant)
+    litellm_params:
+      model: azure/gpt-4.1-mini
+      api_base: os.environ/AZURE_API_BASE
+      api_key: os.environ/AZURE_API_KEY
+      api_version: os.environ/AZURE_API_VERSION
+
+  # ===== tier-premium (chat qualité) : Anthropic → Bedrock → Azure =====
+  - model_name: tier-premium
+    litellm_params:
+      model: anthropic/claude-sonnet-4-6
+      api_key: os.environ/ANTHROPIC_API_KEY
+  - model_name: tier-premium-bedrock
+    litellm_params:
+      model: bedrock/eu.anthropic.claude-sonnet-4-6
+      aws_region_name: eu-west-1
+  - model_name: tier-premium-azure
+    litellm_params:
+      model: azure/gpt-4.1-mini
+      api_base: os.environ/AZURE_API_BASE
+      api_key: os.environ/AZURE_API_KEY
+      api_version: os.environ/AZURE_API_VERSION
+
+  # ===== embeddings : Azure STABLE (1536), pas de fallback cross-dim =====
+  - model_name: embed
+    litellm_params:
+      model: azure/text-embedding-3-small
+      api_base: os.environ/AZURE_API_BASE
+      api_key: os.environ/AZURE_API_KEY
+      api_version: os.environ/AZURE_API_VERSION
+
+litellm_settings:
+  # Observabilité LLM → Langfuse Cloud EU (callback OTel moderne `langfuse_otel`, recommandé).
+  # Produit la hiérarchie SPAN(requête proxy) → GENERATION(appel LLM) avec tokens + coût ;
+  # le callback SDK classique `langfuse` ne faisait qu'une GENERATION plate sans coût.
+  # Lit LANGFUSE_PUBLIC_KEY/SECRET_KEY + LANGFUSE_OTEL_HOST (=EU) dans .env. OTEL_V2 OFF
+  # → trace UNIQUEMENT les appels LLM (pas les spans health/PG/Redis → protège le free tier 50k/mois).
+  # Capturé : tokens, COÛT, input/output, session_id, user_id, tags (isolation projet), hiérarchie.
+  # LIMITATION CONNUE (prouvée par capture du span brut) : le NOM DU MODÈLE n'apparaît PAS dans
+  #   Langfuse (model=None). Ce callback litellm envoie usage+coût mais n'écrit pas gen_ai.*.model
+  #   dans le champ que Langfuse lit (idem callback classique `langfuse` → systémique à cette version).
+  #   Le callback générique `otel` a bien le modèle (gen_ai.request.model) MAIS perd le mapping natif
+  #   (session/user/tags/nom) et n'ingère pas → mauvais échange. Correctif réel = upgrade litellm.
+  #   Le coût par appel RESTE tracé → les bascules vers un modèle premium restent visibles via le coût.
+  callbacks: ["langfuse_otel"]
+  # Chaîne de fallback par expiry : Anthropic → Bedrock → Azure
+  fallbacks:
+    - {"tier-standard": ["tier-standard-bedrock", "tier-standard-azure"]}
+    - {"tier-premium": ["tier-premium-bedrock", "tier-premium-azure"]}
+  # HARD-CAP global (le seul vrai frein : aucun crédit/PAYG ne bloque dur)
+  max_budget: 5
+  budget_duration: 30d
+  drop_params: true
+
+general_settings:
+  master_key: os.environ/LITELLM_MASTER_KEY   # = LITELLM_API_KEY côté projets

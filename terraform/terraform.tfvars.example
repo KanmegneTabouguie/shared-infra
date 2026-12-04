@@ -1,0 +1,3 @@
+# Copier en terraform.tfvars (gitignoré) et remplir.
+subscription_id = "<ton-azure-subscription-guid>"   # az account show --query id -o tsv
+# alert_email   = "toi@exemple.com"                  # optionnel (défaut dans variables.tf)

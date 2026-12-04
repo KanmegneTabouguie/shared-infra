@@ -1,0 +1,14 @@
+# Route Authentik (self-hosted IdP / SSO) — file provider, like retrieva.yml.
+# Traefik joins the container by its DNS name on the shared-infra-net network.
+#   http://authentik.localhost  ->  the Authentik server (port 9000)
+http:
+  routers:
+    authentik:
+      rule: "Host(`authentik.localhost`)"
+      service: authentik
+      entryPoints: [web]
+  services:
+    authentik:
+      loadBalancer:
+        servers:
+          - url: "http://shared-authentik-server:9000"

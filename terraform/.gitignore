@@ -1,0 +1,9 @@
+# OpenTofu/Terraform — ne JAMAIS commit l'état ni les tfvars (GUID/creds)
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+crash.log
+override.tf
+override.tf.json

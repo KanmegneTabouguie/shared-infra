@@ -1,0 +1,2 @@
+# System-design diagram (diagram-as-code). Système : brew install graphviz
+diagrams>=0.24,<0.25

@@ -1,0 +1,275 @@
+# =============================================================================
+# shared-infra — capacités mutualisées pour tous les projets locaux (Mac M3)
+# =============================================================================
+# Design complet : ./README.md  ·  Diagramme : ./diagrams/shared_infra.png
+#
+#   make infra-up        # démarre ce stack (après avoir rempli .env)
+#   make down            # arrête tout
+#   make tunnel-up       # ajoute cloudflared (exposition externe, opt-in)
+#
+# Réseau EXTERNE partagé « shared-infra-net » : chaque projet le déclare en external:true
+# et pointe ses apps sur postgres:5432 / qdrant:6333 / litellm:4000 / otel-collector:4318.
+# Backends LOURDS = cloud-free EU (Azure/Anthropic · Grafana Cloud · Langfuse · Resend · R2).
+# =============================================================================
+
+x-logging: &default-logging
+  driver: "json-file"
+  options: { max-size: "10m", max-file: "3" }
+
+services:
+  # ---------------------------------------------------------------------------
+  # Traefik — reverse proxy partagé (auto-découverte par labels Docker)
+  # ---------------------------------------------------------------------------
+  traefik:
+    image: traefik:v3.5   # v3.1 ne négociait pas l'API Docker 29/1.56 → "Error response from daemon"
+    container_name: shared-traefik
+    command:
+      - "--api.dashboard=true"
+      - "--api.insecure=true"                       # dashboard interne :8080 -> publié :8081
+      # Provider FILE (pas docker) : Docker Desktop 4.97/API 1.56 fait un 400 au provider docker de Traefik
+      # (sa lib docker ne négocie pas ce daemon bleeding-edge) → routes déclarées dans ./traefik/dynamic/.
+      - "--providers.file.directory=/etc/traefik/dynamic"
+      - "--providers.file.watch=true"
+      - "--entrypoints.web.address=:80"
+      - "--entrypoints.websecure.address=:443"
+    ports:
+      - "80:80"
+      - "443:443"
+      - "8081:8080"                                 # dashboard -> http://localhost:8081
+    volumes:
+      - ./traefik/dynamic:/etc/traefik/dynamic:ro
+    mem_limit: 128m
+    logging: *default-logging
+    networks: [shared-infra-net]
+    restart: unless-stopped
+
+  # ---------------------------------------------------------------------------
+  # PostgreSQL — 1 serveur, N databases (1 DB + 1 rôle par projet)
+  # ---------------------------------------------------------------------------
+  postgres:
+    build: ./postgres           # official postgres:17 + PostGIS 3.5, native arm64 (prod major is CNPG 17 — 12-factor #10)
+    container_name: shared-postgres
+    environment:
+      - POSTGRES_USER=${POSTGRES_SUPER_USER:-postgres}
+      - POSTGRES_PASSWORD=${POSTGRES_SUPER_PASSWORD:-postgres}
+      - POSTGRES_DB=postgres
+    ports:
+      - "5432:5432"                                 # DBeaver : localhost:5432 (« Show all databases »)
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro   # crée les DB/rôles projet au 1er démarrage
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_SUPER_USER:-postgres}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    mem_limit: 512m
+    logging: *default-logging
+    networks: [shared-infra-net]
+    restart: unless-stopped
+
+  # ---------------------------------------------------------------------------
+  # Qdrant — 1 instance, N collections (1 collection par projet)
+  # ---------------------------------------------------------------------------
+  qdrant:
+    image: qdrant/qdrant:v1.18.2   # aligné sur le client @qdrant/js-client-rest 1.18 (retrieva) — compat ±1 minor
+    container_name: shared-qdrant
+    ports:
+      - "6333:6333"                                 # REST + dashboard : http://localhost:6333/dashboard
+      - "6334:6334"                                 # gRPC
+    volumes:
+      - qdrant_data:/qdrant/storage
+    environment:
+      - QDRANT__SERVICE__GRPC_PORT=6334
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c ':>/dev/tcp/127.0.0.1/6333' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    mem_limit: 512m
+    logging: *default-logging
+    networks: [shared-infra-net]
+    restart: unless-stopped
+
+  # ---------------------------------------------------------------------------
+  # Redis — cache / BullMQ (index de DB ou préfixe par projet)
+  # ---------------------------------------------------------------------------
+  redis:
+    image: redis:7-alpine
+    container_name: shared-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    mem_limit: 128m
+    logging: *default-logging
+    networks: [shared-infra-net]
+    restart: unless-stopped
+
+  # ---------------------------------------------------------------------------
+  # LiteLLM gateway — OpenAI-compat /v1 → Azure (chat+embed) + Anthropic ; callback Langfuse
+  # ---------------------------------------------------------------------------
+  litellm:
+    image: ghcr.io/berriai/litellm:main-stable
+    container_name: shared-litellm
+    command: ["--config", "/app/config.yaml", "--port", "4000"]
+    env_file: [.env]                                # Azure/Anthropic/Langfuse/master-key
+    environment:
+      # Connect the proxy to the shared Postgres (DB `litellm`) so key-auth + spend/budget work.
+      # Without it requests that touch the budget path fail with "400 No connected db". ${} is
+      # substituted from this dir's .env at `docker compose up` — no secret written to the file.
+      # NOTE: with a DB connected, config.yaml `max_budget: 5` becomes ACTIVELY enforced.
+      - DATABASE_URL=postgresql://${POSTGRES_SUPER_USER:-postgres}:${POSTGRES_SUPER_PASSWORD:-postgres}@postgres:5432/litellm
+    ports:
+      - "4000:4000"                                 # http://localhost:4000/v1 · /health
+    volumes:
+      - ./litellm/config.yaml:/app/config.yaml:ro
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:4000/health/liveliness').status==200 else 1)\" || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    mem_limit: 1536m   # litellm proxy charge ~500 Mo au repos + le pic par requête → 512m OOM-kill
+    logging: *default-logging
+    networks: [shared-infra-net]
+    restart: unless-stopped
+
+  # ---------------------------------------------------------------------------
+  # OpenTelemetry Collector — ingestion OTLP partagée → Grafana Cloud
+  # ---------------------------------------------------------------------------
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:latest
+    container_name: shared-otel-collector
+    command: ["--config", "/etc/otelcol/config.yaml"]
+    env_file: [.env]                                # GRAFANA_CLOUD_OTLP_*
+    ports:
+      - "4317:4317"                                 # OTLP gRPC
+      - "4318:4318"                                 # OTLP HTTP
+    volumes:
+      - ./otel/config.yaml:/etc/otelcol/config.yaml:ro
+    mem_limit: 256m
+    logging: *default-logging
+    networks: [shared-infra-net]
+    restart: unless-stopped
+
+  # ---------------------------------------------------------------------------
+  # cloudflared — exposition externe OPT-IN (profil « tunnel »), 0 port ouvert
+  #   make tunnel-up  (= docker compose --profile tunnel up -d)
+  # ---------------------------------------------------------------------------
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    container_name: shared-cloudflared
+    profiles: ["tunnel"]
+    command: ["tunnel", "--no-autoupdate", "run", "--token", "${CLOUDFLARE_TUNNEL_TOKEN}"]
+    env_file: [.env]
+    mem_limit: 128m
+    logging: *default-logging
+    networks: [shared-infra-net]
+    restart: unless-stopped
+
+  # ---------------------------------------------------------------------------
+  # Indra OCR proxy — parsing/OCR mutualisé (PDF/scans/images → Markdown), CPU-only, in-perimeter.
+  # OPT-IN (profil « ingest ») car plus lourd que les services always-on :
+  #   make ingest-up   (= docker compose --profile ingest up -d indra)
+  # Les projets le consomment via http://indra:8000/convert (ex: retrieva EVIDENCE_PARSER_URL/INDRA_URL).
+  # ---------------------------------------------------------------------------
+  indra:
+    build: ./indra
+    container_name: shared-indra
+    profiles: ["ingest"]
+    ports:
+      - "8090:8000"                                 # http://localhost:8090 (debug) · /healthz · /convert
+    environment:
+      - INDRA_THREADS=4
+    volumes:
+      - indra_models:/models                        # cache des poids (~114 Mo) — pas de re-download
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/healthz').status==200 else 1)\" || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    mem_limit: 3g                                   # OCR + rendu de pages → marge (modèle CPU léger mais pics)
+    logging: *default-logging
+    networks: [shared-infra-net]
+    restart: unless-stopped
+
+  # ---------------------------------------------------------------------------
+  # Authentik — self-hosted Identity Provider / SSO (OIDC · SAML · LDAP).
+  # The self-hosted alternative to Entra ID / Azure AD; replaces the old minicloud `auth.*` IdP that
+  # Retrieva + ktayl apps authenticate against. REUSES the shared Postgres (DB `authentik`) + Redis
+  # (DB index 1) — no extra DB/cache container. server = web/API, worker = background tasks/migrations.
+  #   UI: http://localhost:9100  or  http://authentik.localhost  ·  first login: akadmin (pw in .env)
+  # ---------------------------------------------------------------------------
+  authentik-server:
+    image: ghcr.io/goauthentik/server:${AUTHENTIK_TAG:-2026.8.7}
+    container_name: shared-authentik-server
+    command: server
+    environment: &authentik-env
+      AUTHENTIK_POSTGRESQL__HOST: postgres
+      AUTHENTIK_POSTGRESQL__PORT: "5432"
+      AUTHENTIK_POSTGRESQL__NAME: authentik
+      AUTHENTIK_POSTGRESQL__USER: ${POSTGRES_SUPER_USER:-postgres}
+      AUTHENTIK_POSTGRESQL__PASSWORD: ${POSTGRES_SUPER_PASSWORD:-postgres}
+      AUTHENTIK_REDIS__HOST: redis
+      AUTHENTIK_REDIS__DB: "1"                      # separate logical DB from BullMQ/other consumers
+      AUTHENTIK_SECRET_KEY: ${AUTHENTIK_SECRET_KEY}
+      AUTHENTIK_ERROR_REPORTING__ENABLED: "false"
+      AUTHENTIK_DISABLE_STARTUP_ANALYTICS: "true"
+      AUTHENTIK_BOOTSTRAP_EMAIL: ${AUTHENTIK_BOOTSTRAP_EMAIL:-akadmin@localhost}
+      AUTHENTIK_BOOTSTRAP_PASSWORD: ${AUTHENTIK_BOOTSTRAP_PASSWORD}
+    volumes:
+      - authentik_media:/media
+      - authentik_templates:/templates
+    ports:
+      - "9100:9000"                                 # http://localhost:9100 (direct) · also via Traefik
+      - "9443:9443"                                 # https (self-signed)
+    healthcheck:
+      test: ["CMD", "ak", "healthcheck"]
+      start_period: 60s
+      interval: 30s
+      retries: 6
+      timeout: 10s
+    mem_limit: 1g
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    logging: *default-logging
+    networks: [shared-infra-net]
+    restart: unless-stopped
+
+  authentik-worker:
+    image: ghcr.io/goauthentik/server:${AUTHENTIK_TAG:-2026.8.7}
+    container_name: shared-authentik-worker
+    command: worker
+    environment: *authentik-env                     # identical config as the server
+    volumes:
+      - authentik_media:/media
+      - authentik_templates:/templates
+    mem_limit: 1g
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    logging: *default-logging
+    networks: [shared-infra-net]
+    restart: unless-stopped
+
+# =============================================================================
+networks:
+  shared-infra-net:
+    external: true          # créé par `make net` (docker network create shared-infra-net)
+
+volumes:
+  pg_data:
+  qdrant_data:
+  redis_data:
+  indra_models:
+  authentik_media:
+  authentik_templates:

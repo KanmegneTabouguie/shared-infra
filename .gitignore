@@ -1,0 +1,16 @@
+# Secrets — JAMAIS commit. Copier .env.example -> .env et remplir.
+.env
+*.env
+!.env.example
+
+# Données locales éventuelles
+data/
+.DS_Store
+
+# Terraform — state churns + peut contenir des secrets ; ne tracker que l'exemple
+*.tfstate
+*.tfstate.*
+terraform.tfvars
+.terraform/
+.terraform.lock.hcl
+!terraform.tfvars.example

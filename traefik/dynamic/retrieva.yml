@@ -1,0 +1,23 @@
+# Routes Retrieva — file provider (indépendant du socket Docker).
+# Le provider Docker de Traefik ne négocie pas l'API du daemon Docker Desktop 4.97 (API 1.56)
+# → "API returned a 400". On déclare les routes ici ; Traefik joint les conteneurs par leur nom
+# DNS sur le réseau externe shared-infra-net. (Les labels traefik.* des services sont alors inertes.)
+http:
+  routers:
+    retrieva:
+      rule: "Host(`retrieva.localhost`)"
+      service: retrieva
+      entryPoints: [web]
+    retrieva-api:
+      rule: "Host(`api.retrieva.localhost`)"
+      service: retrieva-api
+      entryPoints: [web]
+  services:
+    retrieva:
+      loadBalancer:
+        servers:
+          - url: "http://rncp39583-frontend-1:3000"
+    retrieva-api:
+      loadBalancer:
+        servers:
+          - url: "http://rncp39583-backend-1:3007"
