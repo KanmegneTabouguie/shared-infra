@@ -1,6 +1,9 @@
 
 # shared-infra — capacités mutualisées pour tous les projets locaux (Mac M3)
 
+[![CI](https://github.com/KanmegneTabouguie/shared-infra/actions/workflows/ci.yml/badge.svg)](https://github.com/KanmegneTabouguie/shared-infra/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+
 > **Statut : BUILDÉ ✅** (compose + configs + Makefile + override Retrieva — validés `docker compose config`).
 > Reste : remplir `.env` avec les creds cloud puis `make infra-up`. Objectif : économiser la RAM du Mac (16 Go). **Local = proxies/collecteurs
 > légers + les data-engines (PG/Qdrant).** Tout ce qui est **lourd ou occasionnel** (modèles,
