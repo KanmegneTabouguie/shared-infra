@@ -8,6 +8,33 @@
 
 ---
 
+## Overview (EN)
+
+> The detailed documentation below is in French; this is a short English overview.
+
+**shared-infra** is a single Docker Compose stack of *mutualised capabilities* shared by every project
+running locally on an Apple-Silicon Mac (16 GB RAM). Instead of each project booting its own database,
+vector store, proxy and telemetry pipeline, they all consume **one** shared set — isolated logically
+per project (one DB / Qdrant collection / Traefik hostname / OTel `service.name` / object-storage
+bucket each).
+
+**The core design decision — a resource-aware local vs. cloud-free split:**
+- **Local containers** (latency-sensitive, hit on every request): Traefik (reverse proxy + routing by
+  hostname), **Postgres 17** (native-arm64 build with **PostGIS 3.7** + **pgvector 0.8.7**), Qdrant,
+  Redis, LiteLLM (one gateway → Azure + Anthropic), OTel Collector, Authentik (SSO), optional
+  cloudflared, and Indra.
+- **Cloud-free EU** (heavy or occasional — zero local RAM): models (Azure + Anthropic), telemetry
+  stores (Grafana Cloud + Langfuse Cloud), transactional email (Resend), object storage (Cloudflare R2).
+
+**Why it exists:** keep the Mac's footprint minimal while still giving every side-project a
+production-shaped platform (SSO, observability, a vector DB, an LLM gateway), with **dev/prod parity**
+where it matters — the local Postgres major mirrors the cluster's CNPG 17.
+
+**Stack:** Docker Compose · Terraform (IaC) · diagrams-as-code (mingrammer) · Makefile DX · bootstrap
+scripts. **Quick start:** copy `.env.example` → `.env`, fill the cloud creds, then `make infra-up`.
+
+---
+
 ## 0. Le partage, en un coup d'œil
 
 | Type                                            | Où                        | Services                                                                                                                                                          |
