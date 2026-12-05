@@ -4,7 +4,11 @@ COMPOSE  := docker compose
 RETRIEVA := ../retrieva-app
 
 .DEFAULT_GOAL := help
-.PHONY: help net infra-up infra-down tunnel-up down logs ps retrieva-up retrieva-jury retrieva-down
+.PHONY: help net infra-up infra-down tunnel-up ingest-up ingest-down hr-up hr-down down logs ps retrieva-up retrieva-jury retrieva-down secrets-decrypt secrets-encrypt secrets-edit
+
+# SOPS + age — secrets encrypted at rest. Private identity: ~/.config/sops/age/keys.txt
+AGE_KEY  := $(HOME)/.config/sops/age/keys.txt
+SOPS     := SOPS_AGE_KEY_FILE=$(AGE_KEY) sops --input-type dotenv --output-type dotenv
 
 help: ## Liste les cibles
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2}'
@@ -12,10 +16,11 @@ help: ## Liste les cibles
 net: ## Crée le réseau Docker externe partagé (idempotent)
 	@docker network inspect $(NET) >/dev/null 2>&1 || docker network create $(NET)
 
-infra-up: net ## Démarre shared-infra (traefik, pg, qdrant, redis, litellm, otel)
-	@test -f .env || { echo "❌ .env manquant — cp .env.example .env puis remplis-le"; exit 1; }
+infra-up: net secrets-decrypt ## Démarre shared-infra (traefik, pg, qdrant, redis, litellm, otel, nats, n8n, authentik)
+	@test -f .env || { echo "❌ .env manquant — cp .env.example .env puis remplis-le (ou make secrets-decrypt)"; exit 1; }
 	$(COMPOSE) up -d
-	@echo "✅ shared-infra up — Traefik :8081 · Postgres :5432 · Qdrant :6333/dashboard · LiteLLM :4000 · OTel :4318"
+	@sleep 3; ./scripts/new-project-db.sh n8n "$${N8N_DB_PASSWORD:-n8n}" >/dev/null 2>&1 || true   # DB n8n (idempotent, volume déjà init)
+	@echo "✅ shared-infra up — Traefik :8081 · Postgres :5432 · Qdrant :6333 · LiteLLM :4000 · OTel :4318 · NATS :4222/:8222 · n8n :5678 · Authentik :9100 · Vaultwarden :8200"
 
 infra-down: ## Arrête shared-infra (garde les volumes/données)
 	$(COMPOSE) down
@@ -29,14 +34,42 @@ ingest-up: net ## Ajoute Indra OCR (parsing/OCR mutualisé, opt-in — lourd)
 ingest-down: ## Arrête Indra OCR
 	$(COMPOSE) --profile ingest stop indra
 
-down: ## Arrête shared-infra
-	$(COMPOSE) --profile tunnel down
+hr-up: net ## Ajoute ERPNext (source RH JML, opt-in — LOURD : MariaDB + ~8 conteneurs)
+	@test -f .env || { echo "❌ .env manquant — cp .env.example .env puis remplis-le"; exit 1; }
+	$(COMPOSE) --profile hr up -d
+	@echo "✅ ERPNext (profil hr) → http://erpnext.localhost (ou :8080) · login Administrator / \$$ERPNEXT_ADMIN_PASSWORD"
+	@echo "   ⏳ 1er démarrage = plusieurs minutes (create-site). Suivi : docker logs -f shared-erpnext-create-site"
+
+hr-down: ## Arrête ERPNext (garde MariaDB + volumes/données)
+	$(COMPOSE) --profile hr stop mariadb-erpnext erpnext-backend erpnext-frontend erpnext-websocket erpnext-scheduler erpnext-queue-short erpnext-queue-long
+
+down: ## Arrête shared-infra (tous profils)
+	$(COMPOSE) --profile tunnel --profile ingest --profile hr down
 
 logs: ## Logs suivis de shared-infra
 	$(COMPOSE) logs -f
 
 ps: ## État des conteneurs shared-infra
 	$(COMPOSE) ps
+
+# --- Secrets (SOPS + age) ---
+secrets-decrypt: ## Déchiffre .env.sops -> .env (si .env absent). No-op si pas de .env.sops (compat)
+	@if [ -f .env.sops ] && [ ! -f .env ]; then \
+	  test -f $(AGE_KEY) || { echo "❌ clé age absente ($(AGE_KEY)) — impossible de déchiffrer .env.sops"; exit 1; }; \
+	  $(SOPS) --decrypt .env.sops > .env && echo "🔓 .env déchiffré depuis .env.sops"; \
+	elif [ -f .env.sops ] && [ -f .env ]; then \
+	  echo "ℹ️  .env déjà présent — non écrasé (make secrets-encrypt pour re-chiffrer tes modifs)"; \
+	fi
+
+secrets-encrypt: ## Chiffre .env -> .env.sops (committable). À lancer après avoir modifié .env
+	@test -f .env || { echo "❌ .env absent"; exit 1; }
+	@test -f $(AGE_KEY) || { echo "❌ clé age absente ($(AGE_KEY))"; exit 1; }
+	$(SOPS) --encrypt .env > .env.sops
+	@echo "🔒 .env.sops mis à jour — git add .env.sops && commit"
+
+secrets-edit: ## Édite les secrets in-place (déchiffre, ouvre $$EDITOR, re-chiffre à la sauvegarde)
+	@test -f $(AGE_KEY) || { echo "❌ clé age absente ($(AGE_KEY))"; exit 1; }
+	SOPS_AGE_KEY_FILE=$(AGE_KEY) sops .env.sops
 
 # --- Retrieva (1er consommateur) ---
 retrieva-up: infra-up ## Retrieva en mode PARTAGÉ (utilise shared-infra)

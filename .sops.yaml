@@ -1,0 +1,13 @@
+# SOPS policy — encrypts shared-infra secrets at rest with age.
+# The private identity lives OUTSIDE the repo at ~/.config/sops/age/keys.txt
+# (never committed). The public recipient below is safe to commit.
+#
+# Flow:  make secrets-edit   # edit decrypted, re-encrypts on save
+#        make secrets-decrypt / secrets-encrypt   # .env.sops <-> .env
+# The encrypted .env.sops IS committed; the decrypted .env stays gitignored.
+#
+# Only VALUES are encrypted (keys + comments stay readable in git diffs) so a
+# rotation or a new key shows up as a clean per-line diff.
+creation_rules:
+  - path_regex: (^|/)\.env(\.sops)?$
+    age: age1dn5jke7gg65x5gcjyd76gpa443chu6nsgtcqjvla5krkwvu34fwqsa2u0x

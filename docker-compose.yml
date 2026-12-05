@@ -16,6 +16,18 @@ x-logging: &default-logging
   driver: "json-file"
   options: { max-size: "10m", max-file: "3" }
 
+# ERPNext (Frappe) — opt-in `hr` profile. Shared bits via YAML anchors (frappe_docker topology).
+# `erpnext-base` = image + volumes (common_site_config is shared through the `erpnext_sites` volume,
+# so every container reads db_host/redis from it — service names only matter where noted below).
+x-erpnext-base: &erpnext-base
+  image: frappe/erpnext:${ERPNEXT_TAG:-v15}
+  profiles: ["hr"]
+  logging: *default-logging
+  networks: [shared-infra-net]
+  volumes:
+    - erpnext_sites:/home/frappe/frappe-bench/sites
+    - erpnext_logs:/home/frappe/frappe-bench/logs
+
 services:
   # ---------------------------------------------------------------------------
   # Traefik — reverse proxy partagé (auto-découverte par labels Docker)
@@ -261,6 +273,252 @@ services:
     networks: [shared-infra-net]
     restart: unless-stopped
 
+  # ---------------------------------------------------------------------------
+  # NATS (JetStream) — the event bus the ktayl IS speaks. ktayl-iam consumes the
+  # ERPNext HR Joiner/Mover/Leaver (JML) events published here → the local end-to-end
+  # HR→provision demo. Lightweight (always-on). Monitor: http://localhost:8222
+  # ---------------------------------------------------------------------------
+  nats:
+    image: nats:2.10-alpine
+    container_name: shared-nats
+    command: ["-js", "-sd", "/data", "-m", "8222"]   # -js JetStream · -sd store dir · -m monitoring
+    ports:
+      - "4222:4222"                                 # client protocol (nats://localhost:4222)
+      - "8222:8222"                                 # monitoring / healthz
+    volumes:
+      - nats_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O- http://127.0.0.1:8222/healthz || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    mem_limit: 128m
+    logging: *default-logging
+    networks: [shared-infra-net]
+    restart: unless-stopped
+
+  # ---------------------------------------------------------------------------
+  # n8n — workflow automation (the "write-back / automation" leg of the IAM model;
+  # ktayl-iam ships a ServiceKeyGuard specifically for n8n webhooks). REUSES the
+  # shared Postgres (DB `n8n`) — no extra DB container. UI: http://n8n.localhost or :5678
+  # ---------------------------------------------------------------------------
+  n8n:
+    image: n8nio/n8n:${N8N_TAG:-1.74.1}
+    container_name: shared-n8n
+    environment:
+      - DB_TYPE=postgresdb
+      - DB_POSTGRESDB_HOST=postgres
+      - DB_POSTGRESDB_PORT=5432
+      - DB_POSTGRESDB_DATABASE=n8n
+      - DB_POSTGRESDB_USER=n8n
+      - DB_POSTGRESDB_PASSWORD=${N8N_DB_PASSWORD:-n8n}
+      - N8N_HOST=n8n.localhost
+      - N8N_PORT=5678
+      - N8N_PROTOCOL=http
+      - N8N_EDITOR_BASE_URL=http://n8n.localhost
+      - WEBHOOK_URL=http://n8n.localhost/
+      - N8N_ENCRYPTION_KEY=${N8N_ENCRYPTION_KEY:-dev-change-me-please-32chars-min-0001}
+      - GENERIC_TIMEZONE=Europe/Paris
+      - N8N_DIAGNOSTICS_ENABLED=false
+      - N8N_RUNNERS_ENABLED=true
+    ports:
+      - "5678:5678"                                 # http://localhost:5678 (direct) · also via Traefik
+    volumes:
+      - n8n_data:/home/node/.n8n
+    depends_on:
+      postgres: { condition: service_healthy }      # DB `n8n` created by `make infra-up` (new-project-db.sh)
+    mem_limit: 512m
+    logging: *default-logging
+    networks: [shared-infra-net]
+    restart: unless-stopped
+
+  # ---------------------------------------------------------------------------
+  # Vaultwarden — self-hosted password/secret vault (Bitwarden-compatible).
+  # Local cluster-DOWN equivalent of the on-cluster vault-pw.*; also the break-glass
+  # store for the shared-infra SOPS age key (see README "Secrets at rest").
+  # DELIBERATELY self-contained (SQLite in its OWN volume, NOT shared Postgres; ALL
+  # config via ${VAR:-default} so it boots with `docker compose up` on a bare machine
+  # with NO .env) — a break-glass store must NOT depend on the very secret it protects
+  # (the age key that decrypts .env). Protected by your master password (not on disk).
+  #   UI: http://vault-pw.localhost  or  http://localhost:8200  ·  1st visit: create account
+  # ---------------------------------------------------------------------------
+  vaultwarden:
+    image: vaultwarden/server:1.34.1-alpine
+    container_name: shared-vaultwarden
+    environment:
+      - DOMAIN=http://vault-pw.localhost
+      - SIGNUPS_ALLOWED=${VAULTWARDEN_SIGNUPS_ALLOWED:-false}  # locked; set VAULTWARDEN_SIGNUPS_ALLOWED=true in .env to re-register after a volume loss
+      - ADMIN_TOKEN=${VAULTWARDEN_ADMIN_TOKEN:-}               # empty = /admin page disabled (fine for local)
+      - ROCKET_PORT=80
+    ports:
+      - "8200:80"                                   # http://localhost:8200 (direct) · also via Traefik
+    volumes:
+      - vaultwarden_data:/data                      # SQLite DB + attachments (self-contained)
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O- http://127.0.0.1:80/alive >/dev/null 2>&1 || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    mem_limit: 256m
+    logging: *default-logging
+    networks: [shared-infra-net]
+    restart: unless-stopped
+
+  # ===========================================================================
+  # ERPNext (Frappe) — OPT-IN `hr` profile. The authoritative HR source (the
+  # Workday/SAP-equivalent of the IAM reference model) that emits JML events to NATS.
+  # HEAVY: a dedicated MariaDB + ~8 containers (~2–4 GB) → NOT in the default stack.
+  #   make hr-up   (= docker compose --profile hr up -d) · first boot takes minutes (create-site)
+  #   UI: http://erpnext.localhost  or  http://localhost:8080  · login Administrator / $ERPNEXT_ADMIN_PASSWORD
+  # Frappe is MariaDB-first, so it canNOT reuse the shared Postgres; it DOES reuse the
+  # shared Redis (DB indices 2 = cache, 3 = queue — distinct from Authentik's DB 1).
+  # ===========================================================================
+  mariadb-erpnext:
+    image: mariadb:10.6
+    container_name: shared-mariadb-erpnext
+    profiles: ["hr"]
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+      - --skip-character-set-client-handshake
+      - --skip-innodb-read-only-compressed          # Frappe needs writable compressed tables
+    environment:
+      MYSQL_ROOT_PASSWORD: ${ERPNEXT_DB_ROOT_PASSWORD:-admin}
+    volumes:
+      - mariadb_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mariadb-admin ping -h localhost --password=${ERPNEXT_DB_ROOT_PASSWORD:-admin} || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    mem_limit: 1g
+    logging: *default-logging
+    networks: [shared-infra-net]
+    restart: unless-stopped
+
+  # configurator: one-shot — writes sites/common_site_config.json (db + redis), then exits 0.
+  erpnext-configurator:
+    <<: *erpnext-base
+    container_name: shared-erpnext-configurator
+    restart: "no"
+    entrypoint: ["bash", "-c"]
+    command:
+      - >
+        ls -1 apps > sites/apps.txt;
+        bench set-config -g db_host $$DB_HOST;
+        bench set-config -gp db_port $$DB_PORT;
+        bench set-config -g redis_cache "redis://$$REDIS_CACHE";
+        bench set-config -g redis_queue "redis://$$REDIS_QUEUE";
+        bench set-config -g redis_socketio "redis://$$REDIS_QUEUE";
+        bench set-config -gp socketio_port $$SOCKETIO_PORT;
+    environment:
+      DB_HOST: mariadb-erpnext
+      DB_PORT: "3306"
+      REDIS_CACHE: redis:6379/2
+      REDIS_QUEUE: redis:6379/3
+      SOCKETIO_PORT: "9000"
+    depends_on:
+      mariadb-erpnext: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    mem_limit: 512m
+
+  # create-site: one-shot — creates the `erpnext.localhost` site + installs ERPNext, then exits 0.
+  erpnext-create-site:
+    <<: *erpnext-base
+    container_name: shared-erpnext-create-site
+    restart: "no"
+    entrypoint: ["bash", "-c"]
+    command:
+      - >
+        wait-for-it -t 120 mariadb-erpnext:3306;
+        wait-for-it -t 120 redis:6379;
+        export start=`date +%s`;
+        until [[ -n `grep -hs ^ sites/common_site_config.json | jq -r ".db_host // empty"` ]] && \
+              [[ -n `grep -hs ^ sites/common_site_config.json | jq -r ".redis_cache // empty"` ]]; do
+          echo "Waiting for sites/common_site_config.json to be created"; sleep 5;
+          if (( `date +%s`-start > 120 )); then echo "could not find common_site_config.json"; exit 1; fi
+        done;
+        echo "common_site_config.json found";
+        [[ -d sites/erpnext.localhost ]] && echo "site already exists" && exit 0;
+        bench new-site --no-mariadb-socket --mariadb-user-host-login-scope='%' \
+          --admin-password=$$ADMIN_PASSWORD \
+          --db-root-username=root --db-root-password=$$DB_ROOT_PASSWORD \
+          --install-app erpnext --set-default erpnext.localhost;
+    environment:
+      ADMIN_PASSWORD: ${ERPNEXT_ADMIN_PASSWORD:-admin}
+      DB_ROOT_PASSWORD: ${ERPNEXT_DB_ROOT_PASSWORD:-admin}
+    depends_on:
+      erpnext-configurator: { condition: service_completed_successfully }
+    mem_limit: 1g
+
+  erpnext-backend:                                  # gunicorn app server (default image entrypoint)
+    <<: *erpnext-base
+    container_name: shared-erpnext-backend
+    restart: unless-stopped
+    depends_on:
+      erpnext-create-site: { condition: service_completed_successfully }
+    mem_limit: 1g
+
+  erpnext-frontend:                                 # nginx — the HTTP entrypoint (port 8080)
+    <<: *erpnext-base
+    container_name: shared-erpnext-frontend
+    restart: unless-stopped
+    command: ["nginx-entrypoint.sh"]
+    environment:
+      BACKEND: erpnext-backend:8000
+      FRAPPE_SITE_NAME_HEADER: erpnext.localhost    # pins the served site regardless of Host
+      SOCKETIO: erpnext-websocket:9000
+      UPSTREAM_REAL_IP_ADDRESS: 127.0.0.1
+      UPSTREAM_REAL_IP_HEADER: X-Forwarded-For
+      UPSTREAM_REAL_IP_RECURSIVE: "off"
+      PROXY_READ_TIMEOUT: "120"
+      CLIENT_MAX_BODY_SIZE: 50m
+    ports:
+      - "8080:8080"                                 # http://localhost:8080 · also via Traefik
+    depends_on:
+      - erpnext-backend
+      - erpnext-websocket
+    mem_limit: 512m
+
+  erpnext-websocket:                                # Frappe socket.io (realtime)
+    <<: *erpnext-base
+    container_name: shared-erpnext-websocket
+    restart: unless-stopped
+    command: ["node", "/home/frappe/frappe-bench/apps/frappe/socketio.js"]
+    depends_on:
+      erpnext-configurator: { condition: service_completed_successfully }
+    mem_limit: 384m
+
+  erpnext-scheduler:                                # background scheduler (cron → enqueues jobs)
+    <<: *erpnext-base
+    container_name: shared-erpnext-scheduler
+    restart: unless-stopped
+    command: ["bench", "schedule"]
+    depends_on:
+      erpnext-create-site: { condition: service_completed_successfully }
+    mem_limit: 512m
+
+  erpnext-queue-short:                              # RQ worker — short/default queues
+    <<: *erpnext-base
+    container_name: shared-erpnext-queue-short
+    restart: unless-stopped
+    command: ["bench", "worker", "--queue", "short,default"]
+    depends_on:
+      erpnext-create-site: { condition: service_completed_successfully }
+    mem_limit: 512m
+
+  erpnext-queue-long:                               # RQ worker — long/default/short queues
+    <<: *erpnext-base
+    container_name: shared-erpnext-queue-long
+    restart: unless-stopped
+    command: ["bench", "worker", "--queue", "long,default,short"]
+    depends_on:
+      erpnext-create-site: { condition: service_completed_successfully }
+    mem_limit: 512m
+
 # =============================================================================
 networks:
   shared-infra-net:
@@ -273,3 +531,9 @@ volumes:
   indra_models:
   authentik_media:
   authentik_templates:
+  nats_data:
+  n8n_data:
+  vaultwarden_data:
+  erpnext_sites:
+  erpnext_logs:
+  mariadb_data:

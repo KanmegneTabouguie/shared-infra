@@ -2,6 +2,12 @@
 .env
 *.env
 !.env.example
+# SOPS : .env.sops est CHIFFRÉ (age) -> committable ; .sops.yaml = config publique.
+!.env.sops
+# La clé age PRIVÉE vit hors du repo (~/.config/sops/age/keys.txt). Filet de sécurité :
+*.agekey
+age-key*.txt
+keys.txt
 
 # Données locales éventuelles
 data/

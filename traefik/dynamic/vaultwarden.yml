@@ -1,0 +1,14 @@
+# Route Vaultwarden (password/secret vault) — file provider, like authentik.yml / n8n.yml.
+# Traefik joins the container by its DNS name on the shared-infra-net network.
+#   http://vault-pw.localhost  ->  the Vaultwarden web vault (port 80)
+http:
+  routers:
+    vaultwarden:
+      rule: "Host(`vault-pw.localhost`)"
+      service: vaultwarden
+      entryPoints: [web]
+  services:
+    vaultwarden:
+      loadBalancer:
+        servers:
+          - url: "http://shared-vaultwarden:80"

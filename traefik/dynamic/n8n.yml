@@ -1,0 +1,14 @@
+# Route n8n (workflow automation) — file provider, like authentik.yml / retrieva.yml.
+# Traefik joins the container by its DNS name on the shared-infra-net network.
+#   http://n8n.localhost  ->  the n8n editor/webhooks (port 5678)
+http:
+  routers:
+    n8n:
+      rule: "Host(`n8n.localhost`)"
+      service: n8n
+      entryPoints: [web]
+  services:
+    n8n:
+      loadBalancer:
+        servers:
+          - url: "http://shared-n8n:5678"

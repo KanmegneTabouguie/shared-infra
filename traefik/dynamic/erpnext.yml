@@ -1,0 +1,15 @@
+# Route ERPNext (opt-in `hr` profile) — file provider, like authentik.yml / retrieva.yml.
+# Only resolves when `make hr-up` is running (the erpnext-frontend container exists).
+# Traefik joins the nginx frontend by its DNS name on the shared-infra-net network.
+#   http://erpnext.localhost  ->  the ERPNext nginx frontend (port 8080)
+http:
+  routers:
+    erpnext:
+      rule: "Host(`erpnext.localhost`)"
+      service: erpnext
+      entryPoints: [web]
+  services:
+    erpnext:
+      loadBalancer:
+        servers:
+          - url: "http://shared-erpnext-frontend:8080"
