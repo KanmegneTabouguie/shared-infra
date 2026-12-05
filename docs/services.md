@@ -61,6 +61,12 @@ backend → LiteLLM :4000 → tier-standard = azure/gpt-4o-mini
 Projects set `LITELLM_BASE_URL=http://litellm:4000` and use alias names only. The gateway is also where the
 **hard cost cap** lives — see [Observability & Cost](observability-cost.md).
 
+**Adding an Azure AI Foundry model.** Foundry's niche vs Azure OpenAI is Azure-*hosted* non-OpenAI models
+(Llama/Mistral/Phi). Front them with this same gateway via the `azure_ai/` provider — the config ships an
+example alias **`tier-opensource`** (`model: azure_ai/<your-Foundry-deployment>`, `api_base`/`api_key` from
+`AZURE_AI_*`). It's **inert until `AZURE_AI_*` are set** and doesn't affect the other aliases. Routing it
+through LiteLLM keeps the **budget cap + Langfuse tracing** intact — i.e. you never bypass the cost brake.
+
 ## Gotchas worth knowing
 
 - **Postgres init scripts run once** (on a fresh `pg_data` volume). On an already-initialised volume, a

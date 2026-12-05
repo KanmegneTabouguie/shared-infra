@@ -47,6 +47,19 @@ model_list:
       api_key: os.environ/AZURE_API_KEY
       api_version: os.environ/AZURE_API_VERSION
 
+  # ===== EXEMPLE — modèle Azure AI Foundry via le provider azure_ai/ =====
+  # La niche de Foundry vs Azure OpenAI = modèles NON-OpenAI HÉBERGÉS Azure (Llama/Mistral/Phi/…).
+  # Toujours fronté par CETTE passerelle → le budget cap + le tracing Langfuse restent intacts
+  # (c'est tout l'intérêt : on ne bypasse jamais le frein de coût). `model` = azure_ai/<nom du
+  # DÉPLOIEMENT dans ton projet Foundry>. INERTE tant que AZURE_AI_* ne sont pas dans .env :
+  # appeler `tier-opensource` sans elles renvoie une erreur d'auth claire ; les autres alias
+  # (tier-standard/premium/embed) ne sont PAS affectés. Préfixe azure_ai/ (pas azure/ = Azure OpenAI).
+  - model_name: tier-opensource                # alias exemple — un modèle open hébergé Azure
+    litellm_params:
+      model: azure_ai/Llama-3.3-70B-Instruct   # = le nom du déploiement dans ton projet Foundry
+      api_base: os.environ/AZURE_AI_API_BASE    # https://<resource>.services.ai.azure.com
+      api_key: os.environ/AZURE_AI_API_KEY
+
 litellm_settings:
   # Observabilité LLM → Langfuse Cloud EU (callback OTel moderne `langfuse_otel`, recommandé).
   # Produit la hiérarchie SPAN(requête proxy) → GENERATION(appel LLM) avec tokens + coût ;

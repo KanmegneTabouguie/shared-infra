@@ -61,6 +61,13 @@ backend → LiteLLM :4000 → tier-standard = azure/gpt-4o-mini
 Les projets définissent `LITELLM_BASE_URL=http://litellm:4000` et n'utilisent que les noms d'alias. La
 passerelle est aussi où vit le **cap de coût dur** — voir [Observabilité & Coûts](observability-cost.md).
 
+**Ajouter un modèle Azure AI Foundry.** La niche de Foundry vs Azure OpenAI = des modèles NON-OpenAI
+*hébergés* Azure (Llama/Mistral/Phi). On les fronte avec CETTE passerelle via le provider `azure_ai/` — la
+config fournit un alias exemple **`tier-opensource`** (`model: azure_ai/<ton-déploiement-Foundry>`,
+`api_base`/`api_key` depuis `AZURE_AI_*`). Il est **inerte tant que `AZURE_AI_*` ne sont pas remplies** et
+n'affecte pas les autres alias. Le router via LiteLLM garde le **budget cap + le tracing Langfuse** intacts
+— on ne bypasse jamais le frein de coût.
+
 ## Pièges à connaître
 
 - **Les scripts d'init Postgres tournent une seule fois** (sur un volume `pg_data` neuf). Sur un volume
