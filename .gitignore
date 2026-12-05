@@ -13,6 +13,9 @@ keys.txt
 data/
 .DS_Store
 
+# MkDocs build output (déployé par le workflow, jamais committé)
+site/
+
 # Terraform — state churns + peut contenir des secrets ; ne tracker que l'exemple
 *.tfstate
 *.tfstate.*

@@ -1,0 +1,81 @@
+site_name: shared-infra
+site_description: Mutualised local capabilities (Postgres, Qdrant, Redis, LiteLLM, OTel, NATS, n8n, Authentik, Vaultwarden) for every project on an Apple-Silicon Mac — one Docker Compose stack.
+site_url: https://kanmegnetabouguie.github.io/shared-infra/
+repo_url: https://github.com/KanmegneTabouguie/shared-infra
+repo_name: KanmegneTabouguie/shared-infra
+copyright: MIT License · shared-infra
+
+theme:
+  name: material
+  language: en
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: green
+      accent: teal
+      toggle:
+        icon: material/weather-night
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: green
+      accent: teal
+      toggle:
+        icon: material/weather-sunny
+        name: Switch to light mode
+  features:
+    - navigation.tracking
+    - navigation.sections
+    - navigation.top
+    - navigation.footer
+    - content.code.copy
+    - content.code.annotate
+    - search.suggest
+    - search.highlight
+    - toc.follow
+  icon:
+    repo: fontawesome/brands/github
+
+plugins:
+  - search
+  - i18n:
+      docs_structure: suffix
+      reconfigure_material: true
+      reconfigure_search: true
+      languages:
+        - locale: en
+          default: true
+          name: English
+          build: true
+        - locale: fr
+          name: Français
+          build: true
+          nav_translations:
+            Home: Accueil
+            Architecture: Architecture
+            Getting Started: Démarrage
+            Services: Services
+            Secrets & Vaultwarden: Secrets & Vaultwarden
+            Observability & Cost: Observabilité & Coûts
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - md_in_html
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.highlight:
+      anchor_linenums: true
+  - pymdownx.inlinehilite
+  - pymdownx.snippets
+  - pymdownx.details
+  - pymdownx.superfences
+
+nav:
+  - Home: index.md
+  - Architecture: architecture.md
+  - Getting Started: getting-started.md
+  - Services: services.md
+  - Secrets & Vaultwarden: secrets.md
+  - Observability & Cost: observability-cost.md
