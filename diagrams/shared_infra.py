@@ -15,8 +15,9 @@ Icons:
 
 Edge convention:
   - SOLID line = main request-path flow
-  - DASHED line = dependency / secondary flow (cache, telemetry, events, fallback, cloud, secrets)
-Every edge carries a VERB. Layout: LANDSCAPE (direction LR) with a large ranksep.
+  - DASHED line = dependency / secondary flow (cache, telemetry, events, fallback, cloud)
+Every edge carries a VERB. Layout: LANDSCAPE (direction LR), compact rank spacing so edges
+stay short; clusters ordered so Data + AI sit nearest the Backend they serve.
 """
 # pyright: reportUnusedExpression=false
 # (the `diagrams` DSL uses `>>` for side effects — "unused expression" is expected)
@@ -49,11 +50,11 @@ graph_attr = {
     "fontsize": "22",
     "fontname": "Helvetica",
     "labelloc": "t",
-    "pad": "0.8",
+    "pad": "0.6",
     "nodesep": "0.40",
-    "ranksep": "2.0",
+    "ranksep": "1.5",
     "splines": "spline",
-    "concentrate": "true",
+    "concentrate": "true",   # merge parallel edges → far less clutter
 }
 node_attr = {"fontsize": "11", "fontname": "Helvetica"}
 edge_attr = {"fontsize": "10", "fontname": "Helvetica", "color": "#555555"}
@@ -69,86 +70,90 @@ with Diagram(
     node_attr=node_attr,
     edge_attr=edge_attr,
 ):
-    users = Users("Dev (local)\n/ Jury (public)")
+    users = Users("Dev (local)\n/ Demo (public)")
 
-    with Cluster("Edge / entrée réseau (local)"):
+    with Cluster("Edge / network entry (local)"):
         cfd = Cloudflare("cloudflared\ntunnel + Access (opt-in)")
         traefik = Traefik("Traefik\nreverse proxy")
 
-    with Cluster("Projet — conteneurs app (par projet)"):
+    with Cluster("Project — app containers (per project)"):
         fe = React("Frontend")
         be = Nodejs("Backend / API")
 
-    with Cluster("shared-infra — LOCAL (Docker, léger)"):
-        with Cluster("Identité & événements"):
-            authentik = Custom("Authentik\nSSO (OIDC/SAML/LDAP)", LOGO("authentik"))
-            nats = Nats("NATS\nJetStream (bus)")
-            n8n = Custom("n8n\nautomation", LOGO("n8n"))
-            vaultwarden = Custom("Vaultwarden\ncoffre secrets", LOGO("vaultwarden"))
+    # shared-infra LOCAL — flat top-level clusters (light blue) so Graphviz can place each
+    # next to the Backend it serves → short edges. Declared Data + AI first (nearest the BE).
+    LOCAL = {"bgcolor": "#E8F1FB", "style": "rounded"}
 
-        with Cluster("IA & télémétrie"):
-            litellm = Server("LiteLLM gateway\nalias · max_budget")
-            otel = Custom("OTel Collector", LOGO("opentelemetry"))
+    with Cluster("shared-infra · Data (per request)", graph_attr=LOCAL):
+        pg = PostgreSQL("Postgres\n1 DB/project")
+        qdrant = Custom("Qdrant\n1 collection/project", LOGO("qdrant"))
+        redis = Redis("Redis")
 
-        with Cluster("Données (par requête)"):
-            pg = PostgreSQL("Postgres\n1 DB/projet")
-            qdrant = Custom("Qdrant\n1 collection/projet", LOGO("qdrant"))
-            redis = Redis("Redis")
+    with Cluster("shared-infra · AI & telemetry", graph_attr=LOCAL):
+        litellm = Server("LiteLLM gateway\nalias · max_budget")
+        otel = Custom("OTel Collector", LOGO("opentelemetry"))
 
-        with Cluster("Opt-in (profils)"):
-            indra = Docker("Indra OCR\n(ingest)")
-            erpnext = Custom("ERPNext\nsource RH (hr)", LOGO("frappe"))
+    with Cluster("shared-infra · Identity & events", graph_attr=LOCAL):
+        authentik = Custom("Authentik\nSSO (OIDC/SAML/LDAP)", LOGO("authentik"))
+        nats = Nats("NATS\nJetStream (bus)")
+        n8n = Custom("n8n\nautomation", LOGO("n8n"))
+        vaultwarden = Custom("Vaultwarden\nsecret vault", LOGO("vaultwarden"))
 
-    with Cluster("Cloud-free (EU) — lourd / occasionnel · 0 RAM locale"):
+    with Cluster("shared-infra · Opt-in (profiles)", graph_attr=LOCAL):
+        indra = Docker("Indra OCR\n(ingest)")
+        erpnext = Custom("ERPNext\nHR source (hr)", LOGO("frappe"))
+
+    with Cluster("Cloud-free (EU) — heavy / occasional · 0 local RAM",
+                 graph_attr={"bgcolor": "#EAF6EC", "style": "rounded"}):
         azure = CognitiveServices("Azure OpenAI\nchat + embeddings")
-        anthropic = Custom("Anthropic\nchat (secours)", LOGO("anthropic"))
-        grafana = Grafana("Grafana Cloud\ntélémétrie app")
-        langfuse = Server("Langfuse Cloud\ntélémétrie LLM")
+        anthropic = Custom("Anthropic\nchat (fallback)", LOGO("anthropic"))
+        grafana = Grafana("Grafana Cloud\napp telemetry")
+        langfuse = Server("Langfuse Cloud\nLLM telemetry")
         resend = Custom("Resend\nemail", LOGO("resend"))
         r2 = Cloudflare("Cloudflare R2\nobject storage")
 
     # --- network entry (request path) ---
     users >> Edge(label="HTTP (.localhost)") >> traefik
     users >> Edge(label="public (.devandre.sbs)", style=DASH) >> cfd
-    cfd >> Edge(label="tunnel sortant") >> traefik
+    cfd >> Edge(label="outbound tunnel") >> traefik
     traefik >> Edge(label="route") >> fe
     fe >> Edge(label="API") >> be
+
+    # --- data engines (per request, local) — nearest the backend ---
+    be >> Edge(label="persists") >> pg
+    be >> Edge(label="vectors") >> qdrant
+    be >> Edge(label="cache", style=DASH) >> redis
+
+    # --- AI gateway -> cloud models ---
+    be >> Edge(label="calls LLM") >> litellm
+    litellm >> Edge(label="chat + embeddings") >> azure
+    litellm >> Edge(label="fallback", style=DASH) >> anthropic
+    litellm >> Edge(label="LLM trace", style=DASH) >> langfuse
+
+    # --- app observability (OTLP -> Grafana Cloud) ---
+    be >> Edge(label="OTLP", style=DASH) >> otel
+    otel >> Edge(label="forwards", style=DASH) >> grafana
 
     # --- identity (SSO) ---
     be >> Edge(label="SSO / OIDC", style=DASH) >> authentik
 
-    # --- data engines (per request, local) ---
-    be >> Edge(label="persiste") >> pg
-    be >> Edge(label="vecteurs") >> qdrant
-    be >> Edge(label="cache", style=DASH) >> redis
-
-    # --- AI gateway -> cloud models ---
-    be >> Edge(label="appelle LLM") >> litellm
-    litellm >> Edge(label="chat + embeddings") >> azure
-    litellm >> Edge(label="secours", style=DASH) >> anthropic
-    litellm >> Edge(label="trace LLM", style=DASH) >> langfuse
-
-    # --- app observability (OTLP -> Grafana Cloud) ---
-    be >> Edge(label="OTLP", style=DASH) >> otel
-    otel >> Edge(label="expédie", style=DASH) >> grafana
-
     # --- HR events + automation (NATS JetStream) ---
-    erpnext >> Edge(label="événements JML") >> nats
-    nats >> Edge(label="consume", style=DASH) >> n8n
+    erpnext >> Edge(label="JML events") >> nats
+    nats >> Edge(label="consumes", style=DASH) >> n8n
 
     # --- OCR (opt-in) ---
     be >> Edge(label="OCR / parse", style=DASH) >> indra
 
     # --- reuse of the shared datastore (design point) ---
-    authentik >> Edge(label="réutilise PG", style=DASH) >> pg
-    n8n >> Edge(label="réutilise PG", style=DASH) >> pg
+    authentik >> Edge(label="reuses PG", style=DASH) >> pg
 
     # --- direct cloud services ---
     be >> Edge(label="email", style=DASH) >> resend
-    be >> Edge(label="objets", style=DASH) >> r2
+    be >> Edge(label="objects", style=DASH) >> r2
 
-    # --- secrets / break-glass (human path) ---
-    users >> Edge(label="secrets · age key (break-glass)", style=DASH) >> vaultwarden
+    # NOTE: Vaultwarden is the break-glass secret store (holds the SOPS age key), not on
+    # the request path — kept as a node without a full-width edge to avoid a long line
+    # (documented in docs/secrets). n8n also reuses Postgres (omitted edge for clarity).
 
 
 def _inline_svg_images(svg_path):
