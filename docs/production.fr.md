@@ -140,6 +140,35 @@ copie. Un **drill de restauration mensuel tourne sur le Mac** (le serveur ne peu
 propres sauvegardes, par conception), restaurant Postgres + Qdrant + NATS dans des cibles jetables et
 vérifiant les compteurs de lignes/points/messages.
 
+## Capacité & montée en charge
+
+Un **tenant** ne fait tourner que *ses propres* conteneurs applicatifs ; il emprunte le Postgres partagé
+(1 DB+rôle), Qdrant (1 collection), Redis (1 DB logique), LiteLLM et OTel. Après le socle partagé de
+~7–9 Go et ~3–4 Go de marge, il reste **~12–14 Go** pour les tenants — soit environ **~15–20 légers,
+~8–12 moyens, ou ~4–6 lourds** (classe Retrieva, 4 conteneurs ≈ 2–3 Go).
+
+- **`mem_limit` sur chaque conteneur de tenant** (comme les services partagés) — packing déterministe,
+  aucune app ne peut OOM-killer Postgres. Ordre de grandeur : web/API `256–512m`, worker `256m`, frontend
+  SSR `256m`.
+- **Le premier plafond, ce sont les connexions Postgres, pas la RAM.** `max_connections=100` ; chaque pool
+  de tenant en prend 10–20 → ~5–8 tenants actifs. Ajouter un **pgbouncer** partagé (pooling transaction)
+  au-delà de ~6 tenants et les pointer vers `pgbouncer:6432` — double à peu près le compte.
+- **Qdrant** : la mémoire croît avec les vecteurs, pas les tenants (sa limite `3g` + l'alerte disque-80%
+  sont les garde-fous).
+
+!!! info "Pas besoin de load balancer"
+    **Traefik équilibre déjà la charge entre les répliques** d'un service (lancer N répliques d'un backend
+    chargé et il fait du round-robin + health-checks). Un LB externe/edge ne sert que pour **≥2 nœuds** et
+    vivrait chez **Cloudflare Load Balancing** — et un LB seul n'apporte **aucune HA** sur un seul serveur.
+    Ordre de scaling : plus de répliques → palier Contabo supérieur (VPS 12 = 48 Go) → un 2ᵉ nœud +
+    Cloudflare LB + Postgres/Qdrant répliqués *seulement* si une vraie HA devient nécessaire (un projet
+    séparé, bien plus gros).
+
+**Retrieva** est le tenant de référence (frontend + backend + crew + worker), prod-ifié : vrais secrets
+(pas ses défauts dev `JWT`/`ENCRYPTION_KEY`), URLs publiques sur `retrieva.devandre.sbs`, marqueurs de
+télémétrie `production`, le profil `ingest` s'il lui faut l'OCR, un mot de passe DB fort + un rôle
+`retrieva_ro`, et des `mem_limit` sur les quatre conteneurs — derrière Cloudflare Access comme toute app.
+
 ## L'exploiter
 
 ```bash

@@ -14,7 +14,7 @@
 - [ ] **Phase 2 — Backups / real 3-2-1** (`backup-to-r2.sh`, weekly Mac pull, monthly restore-drill)
 - [ ] **Phase 3 — Observability + internal HTTPS** (hostmetrics, alerts, Traefik DNS-01)
 - [ ] **Phase 4 — CI/CD** (`deploy.yml`, constrained OpenSSH deploy user)
-- [ ] **Phase 5 — First real tenant** (`new-project-db.sh`, first prod app)
+- [ ] **Phase 5 — First real tenant = Retrieva** (`new-project-db.sh retrieva`, prod-ify its compose, mem_limits)
 
 The next review (per the last pass) is of the **real `bootstrap.sh` + `docker-compose.prod.yml`**, not
 the plan.
@@ -238,9 +238,46 @@ Manual: `ansible-playbook site.yml --tags deploy` from the Mac (git pull + `make
 constrained deploy user (D). No registry/multi-arch. CI gates: `ansible-lint` + `--syntax-check`,
 `terraform validate`.
 
-**Phase 5 — First real tenant**
-`new-project-db.sh <proj> <strong-pass>` (now also makes `<proj>_ro`) → deploy a side-project consuming
-shared PG/Qdrant/LiteLLM/OTel.
+**Phase 5 — First real tenant = Retrieva**
+`new-project-db.sh retrieva <strong-pass>` (now also makes `retrieva_ro`) → deploy Retrieva from
+`retrieva-app/docker-compose.shared.yml` as the reference prod tenant, consuming shared
+PG/Qdrant/LiteLLM/OTel/indra. **Prod-ify it** (its compose ships dev defaults — override via `.env.prod` +
+a prod overlay, never commit real secrets):
+- **Real secrets** replace the hardcoded dev ones: `JWT_ACCESS_SECRET` / `JWT_REFRESH_SECRET` /
+  `ENCRYPTION_KEY` (compose has `dev_…`/`0000…abcdef`) → strong values from `.env.prod.sops`.
+- **Public URLs:** `NODE_ENV=production`, `FRONTEND_URL`/`ALLOWED_ORIGINS` → `https://retrieva.devandre.sbs`
+  (not `retrieva.localhost`); the frontend reads the API base at **runtime** (no baked `NEXT_PUBLIC_*`).
+- **Telemetry markers:** `deployment.environment=prod`, `LANGFUSE_TRACING_ENVIRONMENT=production`,
+  `LANGFUSE_PROMPT_LABEL=production` (the compose comment flags these).
+- **OCR:** if Retrieva ingests scans, enable the **`ingest` profile** (indra) in prod.
+- **DB:** strong `retrieva` password + the `retrieva_ro` role for DBeaver.
+- **`mem_limit` on all four containers** (frontend/backend/crew/worker) per the convention below.
+Retrieva behind Cloudflare Access (Authentik OIDC) + the Access-JWT forward-auth (C), like any app.
+
+## Capacity & scaling (multi-tenant)
+
+**Budget:** shared floor (core + Authentik + n8n) ≈ 7–9 GB; keep ~3–4 GB headroom → **~12–14 GB for
+tenant containers**. A tenant = *its own app containers only* (it borrows shared PG DB+role / Qdrant
+collection / Redis logical DB / LiteLLM / OTel `service.name`). Rough fit: ~15–20 light, ~8–12 medium, or
+~4–6 heavy (Retrieva-class, 4 containers ≈ 2–3 GB) tenants.
+
+- **`mem_limit` convention (from tenant #1):** every tenant container sets `mem_limit` +
+  `mem_reservation`, exactly like the shared services — so packing is deterministic and one runaway app
+  can't OOM-kill Postgres. Ballpark per container: web/API `256–512m`, worker `256m`, SSR frontend
+  `256m`. Document the tenant's total in its overlay.
+- **pgbouncer — the first real ceiling, not RAM.** Postgres default `max_connections=100`; each tenant
+  pool grabs 10–20, so **~5–8 active tenants exhausts connections** before RAM does. Add a shared
+  **pgbouncer** container (transaction pooling, `~128m`) in front of Postgres once active tenants exceed
+  ~6 (or proactively, since Retrieva + a couple of apps already approach it); tenants then point at
+  `pgbouncer:6432` instead of `postgres:5432`. Roughly doubles practical tenant count.
+- **Qdrant** memory scales with vectors, not tenants — one big-corpus tenant can outweigh ten small apps;
+  its `3g mem_limit` + the disk-80% alert are the guards.
+- **No load balancer.** Traefik already L7-balances across **replicas** of a service (run N replicas of a
+  hot backend — e.g. Retrieva's — and Traefik round-robins + health-checks). An external/edge LB is only
+  for **≥2 nodes** and would live at **Cloudflare Load Balancing**, not on the box. **Scaling levers in
+  order:** (1) more replicas (Traefik balances) → (2) bigger Contabo tier (VPS 12 = 48 GB, ~€25/mo) → (3)
+  a 2nd node + Cloudflare LB **only if true HA is needed** (which also requires replicated Postgres/Qdrant
+  — a separate, much larger project; an LB alone gives zero HA on one box).
 
 ## DBeaver dual-access (the emphasised requirement)
 
@@ -285,4 +322,7 @@ shared PG/Qdrant/LiteLLM/OTel.
 Multi-arch CI; Vaultwarden on-box; **ERPNext (`hr`), Indra (`ingest`), Presidio (`safety`) all stay
 opt-in profiles, off by default** — enable `safety` in prod only when a prod app uses the DLP guardrail;
 `evals/` + `examples/` are dev/CI tooling (not prod runtime; `make eval` may run in CI); a deploy UI
-(Dokploy/Komodo); **fail2ban dropped** (near-useless with zero public ports + Tailscale).
+(Dokploy/Komodo); **fail2ban dropped** (near-useless with zero public ports + Tailscale);
+**pgbouncer deferred until ~6 active tenants** (add it then, see *Capacity & scaling*); **no load
+balancer / no HA** on one box — Traefik balances replicas; a 2nd node + Cloudflare LB + replicated
+Postgres/Qdrant is a separate future project if true HA is ever needed.

@@ -136,6 +136,32 @@ object-lock + lifecycle expiry, scoped token). A **weekly pull to the Mac** is t
 **monthly restore-drill runs on the Mac** (the box can't decrypt its own backups by design), restoring
 Postgres + Qdrant + NATS into throwaways and asserting row/point/message counts.
 
+## Capacity & scaling
+
+A **tenant** runs only *its own* app containers; it borrows the shared Postgres (1 DB+role), Qdrant (1
+collection), Redis (1 logical DB), LiteLLM and OTel. After the ~7–9 GB shared floor and ~3–4 GB headroom,
+**~12–14 GB** is left for tenants — roughly **~15–20 light, ~8–12 medium, or ~4–6 heavy** (Retrieva-class,
+4 containers ≈ 2–3 GB).
+
+- **`mem_limit` on every tenant container** (like the shared services) — deterministic packing, no single
+  app can OOM-kill Postgres. Ballpark: web/API `256–512m`, worker `256m`, SSR frontend `256m`.
+- **The first ceiling is Postgres connections, not RAM.** `max_connections=100`; each tenant pool takes
+  10–20 → ~5–8 active tenants. Add a shared **pgbouncer** (transaction pooling) past ~6 tenants and point
+  them at `pgbouncer:6432` — roughly doubles the count.
+- **Qdrant** memory scales with vectors, not tenants (its `3g` limit + the 80%-disk alert are the guards).
+
+!!! info "No load balancer needed"
+    **Traefik already load-balances across replicas** of a service (run N replicas of a hot backend and it
+    round-robins + health-checks). An external/edge LB is only for **≥2 nodes** and would live at
+    **Cloudflare Load Balancing** — and an LB alone gives **zero HA** on one box. Scaling order: more
+    replicas → bigger Contabo tier (VPS 12 = 48 GB) → a 2nd node + Cloudflare LB + replicated
+    Postgres/Qdrant *only* if true HA is ever required (a separate, much larger project).
+
+**Retrieva** is the reference first tenant (frontend + backend + crew + worker), prod-ified: real secrets
+(not its dev `JWT`/`ENCRYPTION_KEY` defaults), public URLs on `retrieva.devandre.sbs`, `production`
+telemetry markers, the `ingest` profile if it needs OCR, a strong DB password + `retrieva_ro` role, and
+`mem_limit`s on all four containers — behind Cloudflare Access like any app.
+
 ## Operate it
 
 ```bash
