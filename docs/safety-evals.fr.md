@@ -37,6 +37,31 @@ Sortie vérifiée (détecte → redacte) :
 | analyzer | `mcr.microsoft.com/presidio-analyzer` | `5001` | `presidio-analyzer:3000/analyze` | 1536m |
 | anonymizer | `mcr.microsoft.com/presidio-anonymizer` | `5002` | `presidio-anonymizer:3000/anonymize` | 256m |
 
+### Garde-fou prêt à l'emploi (`examples/llm-guardrail/`)
+
+Un middleware copy-me, sans dépendance, qui encadre un appel LiteLLM avec Presidio des deux côtés :
+
+```
+texte user → [GARDE ENTRÉE] redact PII → LiteLLM (cappé+tracé) → [GARDE SORTIE] redact PII → réponse sûre
+```
+
+```bash
+make safety-up && make guardrail-demo
+```
+
+Run vérifié — la PII brute n'atteint jamais le modèle ; le chemin retour est aussi nettoyé :
+
+```
+[INPUT GUARD]  PII removed: ['CREDIT_CARD', 'EMAIL_ADDRESS', 'PERSON', 'URL']
+               sent to model: My name is <PERSON>, email <EMAIL_ADDRESS>, card <CREDIT_CARD> …
+[MODEL answer] …
+[OUTPUT GUARD] PII removed: ['DATE_TIME']
+```
+
+Copie `guardrail.py` dans un produit et appelle `guarded_chat(text)` ; toutes les URL/le modèle sont
+configurables par env (défauts = les noms de service in-cluster). Affine la liste d'entités via
+`/analyze` en production.
+
 ## Évals — promptfoo (modèle **et** juge via LiteLLM)
 
 Une suite de départ [promptfoo](https://promptfoo.dev) dans `evals/promptfooconfig.yaml`. Le point de

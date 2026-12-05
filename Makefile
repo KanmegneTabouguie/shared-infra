@@ -48,6 +48,12 @@ eval: ## Lance la suite d'évals promptfoo (modèle + juge via LiteLLM → sous 
 	  -v "$(PWD)/evals:/project" -w /project --entrypoint promptfoo \
 	  ghcr.io/promptfoo/promptfoo:latest eval -c promptfooconfig.yaml
 
+guardrail-demo: ## Démo garde-fou LLM (Presidio redact → LiteLLM → Presidio redact). Prérequis: make safety-up
+	@test -f .env || { echo "❌ .env manquant (make secrets-decrypt)"; exit 1; }
+	docker run --rm --network $(NET) --env-file .env \
+	  -v "$(PWD)/examples/llm-guardrail:/app:ro" -w /app python:3.12-slim \
+	  python guardrail.py $(TEXT)
+
 hr-up: net ## Ajoute ERPNext (source RH JML, opt-in — LOURD : MariaDB + ~8 conteneurs)
 	@test -f .env || { echo "❌ .env manquant — cp .env.example .env puis remplis-le"; exit 1; }
 	$(COMPOSE) --profile hr up -d
