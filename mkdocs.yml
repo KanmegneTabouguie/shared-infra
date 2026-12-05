@@ -56,6 +56,7 @@ plugins:
             Getting Started: Démarrage
             Services: Services
             Secrets & Vaultwarden: Secrets & Vaultwarden
+            Content Safety & Evals: Content Safety & Évals
             Observability & Cost: Observabilité & Coûts
 
 markdown_extensions:
@@ -78,4 +79,5 @@ nav:
   - Getting Started: getting-started.md
   - Services: services.md
   - Secrets & Vaultwarden: secrets.md
+  - Content Safety & Evals: safety-evals.md
   - Observability & Cost: observability-cost.md

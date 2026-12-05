@@ -366,6 +366,49 @@ services:
     networks: [shared-infra-net]
     restart: unless-stopped
 
+  # ---------------------------------------------------------------------------
+  # Presidio — content-safety / PII DLP (Microsoft, open-source, CPU-only, in-perimeter).
+  #   analyzer   = détecte les entités PII (PERSON/EMAIL/PHONE/CREDIT_CARD/…)
+  #   anonymizer = masque / redacte à partir des résultats de l'analyzer
+  # Consommé par les projets via http://presidio-analyzer:3000/analyze +
+  # http://presidio-anonymizer:3000/anonymize (garde-fou entrée/sortie LLM, masquage des logs).
+  # OPT-IN `safety` (l'analyzer charge un modèle spaCy ~500 Mo) :  make safety-up
+  # Images épinglées par DIGEST (gouvernance : build reproductible).
+  # ---------------------------------------------------------------------------
+  presidio-analyzer:
+    image: mcr.microsoft.com/presidio-analyzer@sha256:286e3fa7f3a7426e775e8564fe1870f1ba8f999d3ab8bbb8cc46a44355d9d6e9
+    container_name: shared-presidio-analyzer
+    profiles: ["safety"]
+    ports:
+      - "5001:3000"                                 # http://localhost:5001/health · POST /analyze
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:3000/health').status==200 else 1)\" || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    mem_limit: 1536m                                # spaCy en_core_web_lg + pics d'analyse
+    logging: *default-logging
+    networks: [shared-infra-net]
+    restart: unless-stopped
+
+  presidio-anonymizer:
+    image: mcr.microsoft.com/presidio-anonymizer@sha256:a10a12a2a613d13cf29d3ad3641e3258444dd8c90403dd644a0a114c472c2483
+    container_name: shared-presidio-anonymizer
+    profiles: ["safety"]
+    ports:
+      - "5002:3000"                                 # http://localhost:5002/health · POST /anonymize
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:3000/health').status==200 else 1)\" || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    mem_limit: 256m
+    logging: *default-logging
+    networks: [shared-infra-net]
+    restart: unless-stopped
+
   # ===========================================================================
   # ERPNext (Frappe) — OPT-IN `hr` profile. The authoritative HR source (the
   # Workday/SAP-equivalent of the IAM reference model) that emits JML events to NATS.

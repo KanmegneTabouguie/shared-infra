@@ -34,6 +34,20 @@ ingest-up: net ## Ajoute Indra OCR (parsing/OCR mutualisé, opt-in — lourd)
 ingest-down: ## Arrête Indra OCR
 	$(COMPOSE) --profile ingest stop indra
 
+safety-up: net ## Ajoute Presidio content-safety / PII (analyzer + anonymizer, opt-in)
+	$(COMPOSE) --profile safety up -d
+	@echo "✅ Presidio → analyzer :5001 · anonymizer :5002 (API internes presidio-analyzer:3000 / presidio-anonymizer:3000)"
+	@echo "   smoke : ./scripts/presidio-smoke.sh"
+
+safety-down: ## Arrête Presidio
+	$(COMPOSE) --profile safety stop presidio-analyzer presidio-anonymizer
+
+eval: ## Lance la suite d'évals promptfoo (modèle + juge via LiteLLM → sous le budget cap)
+	@test -f .env || { echo "❌ .env manquant (make secrets-decrypt)"; exit 1; }
+	docker run --rm --network $(NET) --env-file .env -e HOME=/tmp \
+	  -v "$(PWD)/evals:/project" -w /project --entrypoint promptfoo \
+	  ghcr.io/promptfoo/promptfoo:latest eval -c promptfooconfig.yaml
+
 hr-up: net ## Ajoute ERPNext (source RH JML, opt-in — LOURD : MariaDB + ~8 conteneurs)
 	@test -f .env || { echo "❌ .env manquant — cp .env.example .env puis remplis-le"; exit 1; }
 	$(COMPOSE) --profile hr up -d
@@ -44,7 +58,7 @@ hr-down: ## Arrête ERPNext (garde MariaDB + volumes/données)
 	$(COMPOSE) --profile hr stop mariadb-erpnext erpnext-backend erpnext-frontend erpnext-websocket erpnext-scheduler erpnext-queue-short erpnext-queue-long
 
 down: ## Arrête shared-infra (tous profils)
-	$(COMPOSE) --profile tunnel --profile ingest --profile hr down
+	$(COMPOSE) --profile tunnel --profile ingest --profile hr --profile safety down
 
 logs: ## Logs suivis de shared-infra
 	$(COMPOSE) logs -f

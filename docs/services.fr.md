@@ -17,6 +17,12 @@
 | **Indra** *(opt-in `ingest`)* | `8090` | `http://localhost:8090` · `/healthz` · `/convert` | OCR / parse (PDF/scan/images → Markdown). |
 | **ERPNext** *(opt-in `hr`)* | `8080` | `http://erpnext.localhost` · `http://localhost:8080` | Source RH de référence ; émet des événements JML → NATS. |
 | **cloudflared** *(opt-in `tunnel`)* | — | tunnel sortant | Exposition publique via Cloudflare Tunnel + Access. |
+| **Presidio analyzer** *(opt-in `safety`)* | `5001` | `presidio-analyzer:3000/analyze` | Détection PII (content-safety / DLP). |
+| **Presidio anonymizer** *(opt-in `safety`)* | `5002` | `presidio-anonymizer:3000/anonymize` | Redaction / masquage PII. |
+
+> **Les évals** sont un runner one-shot, pas un service : `make eval` lance la suite promptfoo
+> (`evals/`) sur le réseau partagé, modèle + juge routés via LiteLLM. Voir
+> [Content Safety & Évals](safety-evals.md).
 
 ## Capacités cloud-free (pas de conteneur local)
 
