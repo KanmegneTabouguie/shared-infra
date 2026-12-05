@@ -20,7 +20,9 @@ Every edge carries a VERB. Layout: LANDSCAPE (direction LR) with a large ranksep
 """
 # pyright: reportUnusedExpression=false
 # (the `diagrams` DSL uses `>>` for side effects — "unused expression" is expected)
+import base64
 import os
+import re
 
 from diagrams import Diagram, Cluster, Edge
 from diagrams.custom import Custom
@@ -147,3 +149,31 @@ with Diagram(
 
     # --- secrets / break-glass (human path) ---
     users >> Edge(label="secrets · age key (break-glass)", style=DASH) >> vaultwarden
+
+
+def _inline_svg_images(svg_path):
+    """Make the SVG self-contained: graphviz references each icon by an ABSOLUTE local
+    path (site-packages + ./logos), which 404s when the SVG is served from GitHub Pages
+    → no icons. Inline every referenced PNG as a base64 data URI so the SVG stands alone."""
+    with open(svg_path, "r", encoding="utf-8") as fh:
+        svg = fh.read()
+    cache = {}
+
+    def repl(match):
+        path = match.group(1)
+        if path.startswith("data:"):
+            return match.group(0)
+        if path not in cache:
+            try:
+                with open(path, "rb") as img:
+                    cache[path] = base64.b64encode(img.read()).decode("ascii")
+            except OSError:
+                return match.group(0)  # not a local file (anchor/url) — leave it
+        return f'xlink:href="data:image/png;base64,{cache[path]}"'
+
+    svg = re.sub(r'xlink:href="([^"]+)"', repl, svg)
+    with open(svg_path, "w", encoding="utf-8") as fh:
+        fh.write(svg)
+
+
+_inline_svg_images(os.path.join(BASE, "shared_infra.svg"))
