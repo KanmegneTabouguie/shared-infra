@@ -2,32 +2,45 @@
 """
 System design — shared-infra (local Mac M3).
 
-Diagram-as-code (mingrammer `diagrams` + Graphviz). Regénère avec :
-    pip install diagrams   # + brew install graphviz
-    python3 shared_infra.py          # -> shared_infra.png + shared_infra.svg
+Diagram-as-code (mingrammer `diagrams` + Graphviz) with vendor icons. Regenerate:
+    pip install diagrams            # + brew install graphviz librsvg
+    python3 diagrams/shared_infra.py          # -> diagrams/shared_infra.{png,svg}
 
-Convention d'arêtes :
-  - trait PLEIN  = flux principal
-  - trait TIRETÉ = dépendance / flux secondaire (cache, télémétrie, secours, cloud direct)
-Chaque arête porte un VERBE. Icône = le plus proche sémantiquement ; le LABEL fait foi.
-Layout PAYSAGE : direction LR + grand ranksep (étale en largeur) + sous-clusters aplatis.
+Icons:
+  - built-in mingrammer icons where they exist (Traefik, Postgres, Redis, NATS, Grafana,
+    Cloudflare, Docker, Azure Cognitive Services, React, Node);
+  - Custom() brand logos in ./logos/*.png (Simple Icons, rasterised with rsvg-convert) for
+    Qdrant, n8n, Authentik, OpenTelemetry, Anthropic, Resend, Vaultwarden, ERPNext/Frappe;
+  - a plain Server icon for LiteLLM / Langfuse (no brand icon available).
+
+Edge convention:
+  - SOLID line = main request-path flow
+  - DASHED line = dependency / secondary flow (cache, telemetry, events, fallback, cloud, secrets)
+Every edge carries a VERB. Layout: LANDSCAPE (direction LR) with a large ranksep.
 """
 # pyright: reportUnusedExpression=false
-# (le DSL `diagrams` utilise l'opérateur `>>` pour ses effets de bord — "unused expression" attendu)
+# (the `diagrams` DSL uses `>>` for side effects — "unused expression" is expected)
+import os
+
 from diagrams import Diagram, Cluster, Edge
+from diagrams.custom import Custom
 from diagrams.onprem.client import Users
 from diagrams.onprem.network import Traefik
 from diagrams.onprem.compute import Server
+from diagrams.onprem.container import Docker
 from diagrams.onprem.database import PostgreSQL
 from diagrams.onprem.inmemory import Redis
+from diagrams.onprem.queue import Nats
 from diagrams.onprem.monitoring import Grafana
 from diagrams.saas.cdn import Cloudflare
 from diagrams.azure.ml import CognitiveServices
 from diagrams.programming.framework import React
-from diagrams.programming.language import Nodejs, Python
-from diagrams.generic.database import SQL
-from diagrams.generic.storage import Storage
-from diagrams.generic.compute import Rack
+from diagrams.programming.language import Nodejs
+
+# Run from the script dir so output + logo paths resolve regardless of cwd.
+BASE = os.path.dirname(os.path.abspath(__file__))
+os.chdir(BASE)
+LOGO = lambda n: os.path.join(BASE, "logos", f"{n}.png")  # noqa: E731
 
 graph_attr = {
     "bgcolor": "white",
@@ -35,18 +48,17 @@ graph_attr = {
     "fontname": "Helvetica",
     "labelloc": "t",
     "pad": "0.8",
-    "nodesep": "0.28",   # vertical (LR) → comprime la hauteur
-    "ranksep": "2.0",    # horizontal (LR) → étale en LARGEUR
+    "nodesep": "0.40",
+    "ranksep": "2.0",
     "splines": "spline",
     "concentrate": "true",
 }
 node_attr = {"fontsize": "11", "fontname": "Helvetica"}
 edge_attr = {"fontsize": "10", "fontname": "Helvetica", "color": "#555555"}
-
 DASH = "dashed"
 
 with Diagram(
-    "shared-infra — system design (local Mac M3)   ·   plein = flux principal · tirets = dépendance / cloud",
+    "shared-infra — system design (local Mac M3)   ·   solid = request path · dashed = dependency / cloud",
     filename="shared_infra",
     outformat=["png", "svg"],
     show=False,
@@ -57,60 +69,81 @@ with Diagram(
 ):
     users = Users("Dev (local)\n/ Jury (public)")
 
-    # Colonne 2 — entrée réseau (dans shared-infra, mais sortie en tête pour le flux LR)
-    with Cluster("Entrée réseau (local)"):
+    with Cluster("Edge / entrée réseau (local)"):
         cfd = Cloudflare("cloudflared\ntunnel + Access (opt-in)")
         traefik = Traefik("Traefik\nreverse proxy")
 
-    # Colonne 3 — les apps du/des projet(s)
-    with Cluster("Projets — conteneurs app (par projet)"):
-        fe = React("Frontend\n(Next.js)")
-        be = Nodejs("Backend\n(Express)")
-        crew = Python("Crew\n(CrewAI)")
+    with Cluster("Projet — conteneurs app (par projet)"):
+        fe = React("Frontend")
+        be = Nodejs("Backend / API")
 
-    # Colonne 4 — shared-infra local (gateway + collecteur + data-engines)
     with Cluster("shared-infra — LOCAL (Docker, léger)"):
-        litellm = Server("LiteLLM gateway\n(alias · max_budget)")
-        otel = Server("OTel Collector")
-        pg = PostgreSQL("Postgres\n1 DB/projet")
-        qdrant = SQL("Qdrant\n1 collection/projet")
-        redis = Redis("Redis (option)")
+        with Cluster("Identité & événements"):
+            authentik = Custom("Authentik\nSSO (OIDC/SAML/LDAP)", LOGO("authentik"))
+            nats = Nats("NATS\nJetStream (bus)")
+            n8n = Custom("n8n\nautomation", LOGO("n8n"))
+            vaultwarden = Custom("Vaultwarden\ncoffre secrets", LOGO("vaultwarden"))
 
-    # Colonne 5 — cloud-free (EU)
+        with Cluster("IA & télémétrie"):
+            litellm = Server("LiteLLM gateway\nalias · max_budget")
+            otel = Custom("OTel Collector", LOGO("opentelemetry"))
+
+        with Cluster("Données (par requête)"):
+            pg = PostgreSQL("Postgres\n1 DB/projet")
+            qdrant = Custom("Qdrant\n1 collection/projet", LOGO("qdrant"))
+            redis = Redis("Redis")
+
+        with Cluster("Opt-in (profils)"):
+            indra = Docker("Indra OCR\n(ingest)")
+            erpnext = Custom("ERPNext\nsource RH (hr)", LOGO("frappe"))
+
     with Cluster("Cloud-free (EU) — lourd / occasionnel · 0 RAM locale"):
         azure = CognitiveServices("Azure OpenAI\nchat + embeddings")
-        anthropic = Rack("Anthropic\nchat (secours)")
+        anthropic = Custom("Anthropic\nchat (secours)", LOGO("anthropic"))
         grafana = Grafana("Grafana Cloud\ntélémétrie app")
-        langfuse = Rack("Langfuse Cloud\ntélémétrie LLM")
-        resend = Rack("Resend\nemail")
-        r2 = Storage("Cloudflare R2\nobject storage")
+        langfuse = Server("Langfuse Cloud\ntélémétrie LLM")
+        resend = Custom("Resend\nemail", LOGO("resend"))
+        r2 = Cloudflare("Cloudflare R2\nobject storage")
 
-    # --- entrée réseau (flux principal) ---
+    # --- network entry (request path) ---
     users >> Edge(label="HTTP (.localhost)") >> traefik
     users >> Edge(label="public (.devandre.sbs)", style=DASH) >> cfd
     cfd >> Edge(label="tunnel sortant") >> traefik
     traefik >> Edge(label="route") >> fe
-    traefik >> Edge(label="route") >> be
     fe >> Edge(label="API") >> be
-    be >> Edge(label="A2A") >> crew
 
-    # --- data-engines (par requête, local) ---
+    # --- identity (SSO) ---
+    be >> Edge(label="SSO / OIDC", style=DASH) >> authentik
+
+    # --- data engines (per request, local) ---
     be >> Edge(label="persiste") >> pg
     be >> Edge(label="vecteurs") >> qdrant
-    be >> Edge(label="cache/queues", style=DASH) >> redis
+    be >> Edge(label="cache", style=DASH) >> redis
 
-    # --- AI gateway → modèles cloud ---
+    # --- AI gateway -> cloud models ---
     be >> Edge(label="appelle LLM") >> litellm
-    crew >> Edge(label="appelle LLM") >> litellm
     litellm >> Edge(label="chat + embeddings") >> azure
-    litellm >> Edge(label="chat (secours)", style=DASH) >> anthropic
+    litellm >> Edge(label="secours", style=DASH) >> anthropic
     litellm >> Edge(label="trace LLM", style=DASH) >> langfuse
 
-    # --- observabilité app (OTLP → Grafana Cloud) ---
+    # --- app observability (OTLP -> Grafana Cloud) ---
     be >> Edge(label="OTLP", style=DASH) >> otel
-    crew >> Edge(label="OTLP", style=DASH) >> otel
     otel >> Edge(label="expédie", style=DASH) >> grafana
 
-    # --- services cloud directs ---
+    # --- HR events + automation (NATS JetStream) ---
+    erpnext >> Edge(label="événements JML") >> nats
+    nats >> Edge(label="consume", style=DASH) >> n8n
+
+    # --- OCR (opt-in) ---
+    be >> Edge(label="OCR / parse", style=DASH) >> indra
+
+    # --- reuse of the shared datastore (design point) ---
+    authentik >> Edge(label="réutilise PG", style=DASH) >> pg
+    n8n >> Edge(label="réutilise PG", style=DASH) >> pg
+
+    # --- direct cloud services ---
     be >> Edge(label="email", style=DASH) >> resend
     be >> Edge(label="objets", style=DASH) >> r2
+
+    # --- secrets / break-glass (human path) ---
+    users >> Edge(label="secrets · age key (break-glass)", style=DASH) >> vaultwarden
