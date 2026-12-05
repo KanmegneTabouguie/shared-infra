@@ -2,6 +2,8 @@
 .env
 *.env
 !.env.example
+# Prod (VPS) : .env.prod en clair = JAMAIS commit ; .env.prod.sops CHIFFRÉ = committable.
+.env.prod
 # SOPS : .env.sops est CHIFFRÉ (age) -> committable ; .sops.yaml = config publique.
 !.env.sops
 # La clé age PRIVÉE vit hors du repo (~/.config/sops/age/keys.txt). Filet de sécurité :

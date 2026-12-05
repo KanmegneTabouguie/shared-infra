@@ -58,6 +58,7 @@ plugins:
             Secrets & Vaultwarden: Secrets & Vaultwarden
             Content Safety & Evals: Content Safety & Évals
             Observability & Cost: Observabilité & Coûts
+            Production (Contabo VPS): Production (VPS Contabo)
 
 markdown_extensions:
   - admonition
@@ -81,3 +82,4 @@ nav:
   - Secrets & Vaultwarden: secrets.md
   - Content Safety & Evals: safety-evals.md
   - Observability & Cost: observability-cost.md
+  - Production (Contabo VPS): production.md
