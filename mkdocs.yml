@@ -82,4 +82,5 @@ nav:
   - Secrets & Vaultwarden: secrets.md
   - Content Safety & Evals: safety-evals.md
   - Observability & Cost: observability-cost.md
+  - Per-Tenant LLM Budgets: per-tenant-llm-budgets.md
   - Production (Contabo VPS): production.md
