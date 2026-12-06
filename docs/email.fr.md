@@ -1,9 +1,9 @@
 # E-mail (Cloudflare Email Routing + Resend)
 
-> **Statut : partiellement en place.** Le sortant (Resend) est déjà utilisé par Retrieva ; cette page
-> ajoute la moitié **entrante** (Cloudflare Email Routing → Gmail) et bascule toute la capacité sur le
-> domaine de marque **`kanmegne.com`** (les anciens `devandre.sbs` / `retrieva.online` sont retirés). Une
-> capacité, deux sens, zéro conteneur mail — consommée par le **dev** maintenant et le **VPS Contabo** plus tard.
+> **Statut : EN PLACE sur `kanmegne.com` (vérifié de bout en bout le 2026-12-06).** Entrant (Cloudflare
+> Email Routing → Gmail), sortant (Resend, DKIM/SPF/DMARC pass) et répond-as (Gmail Send-mail-as via SMTP
+> Resend) sont tous vérifiés. Les anciens `devandre.sbs` / `retrieva.online` sont retirés. Une capacité,
+> deux sens, zéro conteneur mail — consommée par le **dev** maintenant et le **VPS Contabo** plus tard.
 
 !!! abstract "La forme en une ligne"
     **Recevoir** tout `@kanmegne.com` → forward vers une seule boîte Gmail (Cloudflare, gratuit).

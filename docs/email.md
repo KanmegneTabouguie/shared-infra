@@ -1,9 +1,9 @@
 # Email (Cloudflare Email Routing + Resend)
 
-> **Status: partially live.** Outbound (Resend) is already used by Retrieva; this page adds the **inbound**
-> half (Cloudflare Email Routing → Gmail) and moves the whole capability onto the brand domain
-> **`kanmegne.com`** (the old `devandre.sbs` / `retrieva.online` are being retired). One capability, two
-> directions, zero mail containers — consumed by **dev** now and the **Contabo prod** box later.
+> **Status: LIVE on `kanmegne.com` (verified end-to-end 2026-12-06).** Inbound (Cloudflare Email Routing →
+> Gmail), outbound (Resend, DKIM/SPF/DMARC pass) and reply-as (Gmail Send-mail-as via Resend SMTP) are all
+> verified. The old `devandre.sbs` / `retrieva.online` are being retired. One capability, two directions,
+> zero mail containers — consumed by **dev** now and the **Contabo prod** box later.
 
 !!! abstract "The shape in one line"
     **Receive** anything `@kanmegne.com` → forward to one Gmail inbox (Cloudflare, free). **Send** app mail
