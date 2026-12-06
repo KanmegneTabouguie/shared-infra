@@ -31,8 +31,11 @@
 | Modèles (chat + embeddings) | **Azure OpenAI** + **Anthropic** | `AZURE_*`, `ANTHROPIC_API_KEY` |
 | Télémétrie app | **Grafana Cloud** (EU) | `GRAFANA_CLOUD_OTLP_*` |
 | Observabilité LLM | **Langfuse Cloud** (EU) | `LANGFUSE_*` |
-| Email transactionnel | **Resend** | `RESEND_API_KEY`, `EMAIL_FROM` |
+| Email transactionnel (sortant) | **Resend** | `RESEND_API_KEY`, `EMAIL_FROM` |
+| Email entrant (routing → Gmail) | **Cloudflare Email Routing** | — (DNS/dashboard, pas d'env) |
 | Object storage (S3-compat) | **Cloudflare R2** | `R2_*` |
+
+> L'e-mail est une capacité à deux sens (Resend out, Cloudflare Routing in) sur un domaine de marque — voir [E-mail](email.md).
 
 ## Isolation par projet — obligatoire
 
@@ -42,10 +45,11 @@
 | Qdrant | 1 collection — `project_x_<usage>` |
 | Redis | 1 index de DB logique ou préfixe de clés |
 | LiteLLM | alias (stateless) |
-| Traefik / cloudflared | 1 hostname — `*.localhost` / `*.devandre.sbs` |
+| Traefik / cloudflared | 1 hostname — `*.localhost` / `*.kanmegne.com` |
 | Observabilité | 1 `service.name` + attribut de ressource `project` |
 | Cloudflare R2 | **1 bucket par projet** |
-| Resend | tag / `from` par projet (clé partagée) |
+| Resend (e-mail sortant) | tag / `from` par projet (clé partagée) — `noreply@<proj>.kanmegne.com`, voir [E-mail](email.md) |
+| Cloudflare Email Routing (entrant) | adresse de rôle via catch-all → Gmail (`<proj>@kanmegne.com`) |
 
 ## La passerelle LLM (LiteLLM)
 

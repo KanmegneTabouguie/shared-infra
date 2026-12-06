@@ -58,6 +58,8 @@ plugins:
             Secrets & Vaultwarden: Secrets & Vaultwarden
             Content Safety & Evals: Content Safety & Évals
             Observability & Cost: Observabilité & Coûts
+            Email: E-mail
+            Domain Onboarding: Onboarding de domaine
             Production (Contabo VPS): Production (VPS Contabo)
 
 markdown_extensions:
@@ -83,4 +85,6 @@ nav:
   - Content Safety & Evals: safety-evals.md
   - Observability & Cost: observability-cost.md
   - Per-Tenant LLM Budgets: per-tenant-llm-budgets.md
+  - Email: email.md
+  - Domain Onboarding: domain-onboarding.md
   - Production (Contabo VPS): production.md
