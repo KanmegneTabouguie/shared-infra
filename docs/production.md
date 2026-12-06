@@ -136,6 +136,28 @@ object-lock + lifecycle expiry, scoped token). A **weekly pull to the Mac** is t
 **monthly restore-drill runs on the Mac** (the box can't decrypt its own backups by design), restoring
 Postgres + Qdrant + NATS into throwaways and asserting row/point/message counts.
 
+## Hosting placement — Vercel (frontend) vs VPS (backend + data)
+
+Frontends go to **Vercel** as much as possible; the VPS is mainly **backend + the private data layer**:
+
+- **Frontend (SPA / static / SSR calling an API) → Vercel** — CDN + edge, preview deploys, free Hobby
+  (non-commercial).
+- **Backend, workers, anything needing the private data layer → the VPS.** Postgres/Qdrant/Redis/LiteLLM/
+  NATS are Tailscale-private — **Vercel can't reach the tailnet**, so only code on the box touches them.
+- **Monolith (frontend+backend merged) → the whole app on the VPS.**
+
+!!! tip "Litmus"
+    *Does it need direct access to the private data layer?* **Yes → VPS. No → Vercel.**
+
+```
+  Browser → Vercel (frontend) ──fetch──▶ api.<proj>.devandre.sbs ─▶ Cloudflare Tunnel ─▶ VPS backend ─▶ private data
+```
+
+The backend API is a **public app via the tunnel** (`api.<proj>.devandre.sbs`) with **its own JWT auth**
+(not Cloudflare Access), and its **`ALLOWED_ORIGINS`/CORS includes the Vercel origin**. DNS: the frontend
+host → Vercel (CNAME), `api.*` → the tunnel. Frontend env lives in **Vercel's env system**, not SOPS.
+Vercel-hosted frontends consume **zero VPS RAM**.
+
 ## Capacity & scaling
 
 A **tenant** runs only *its own* app containers; it borrows the shared Postgres (1 DB+role), Qdrant (1
@@ -157,10 +179,12 @@ collection), Redis (1 logical DB), LiteLLM and OTel. After the ~7–9 GB shared 
     replicas → bigger Contabo tier (VPS 12 = 48 GB) → a 2nd node + Cloudflare LB + replicated
     Postgres/Qdrant *only* if true HA is ever required (a separate, much larger project).
 
-**Retrieva** is the reference first tenant (frontend + backend + crew + worker), prod-ified: real secrets
-(not its dev `JWT`/`ENCRYPTION_KEY` defaults), public URLs on `retrieva.devandre.sbs`, `production`
-telemetry markers, the `ingest` profile if it needs OCR, a strong DB password + `retrieva_ro` role, and
-`mem_limit`s on all four containers — behind Cloudflare Access like any app.
+**Retrieva** is the reference first tenant, **split**: its **frontend runs on Vercel**, and
+**backend + crew + worker run on the VPS** (3 containers, since they need the private data layer).
+Prod-ified: real secrets (not its dev `JWT`/`ENCRYPTION_KEY` defaults), backend API at
+`api.retrieva.devandre.sbs` (tunnel, app-JWT auth) with `ALLOWED_ORIGINS` = the Vercel frontend origin,
+`production` telemetry markers, the `ingest` profile if it needs OCR, a strong DB password +
+`retrieva_ro` role, and `mem_limit`s on the three box containers (frontend = zero VPS RAM).
 
 ## Operate it
 

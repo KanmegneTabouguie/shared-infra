@@ -140,6 +140,30 @@ copie. Un **drill de restauration mensuel tourne sur le Mac** (le serveur ne peu
 propres sauvegardes, par conception), restaurant Postgres + Qdrant + NATS dans des cibles jetables et
 vérifiant les compteurs de lignes/points/messages.
 
+## Placement d'hébergement — Vercel (frontend) vs VPS (backend + données)
+
+Les frontends vont sur **Vercel** autant que possible ; le VPS est surtout **backend + couche de données
+privée** :
+
+- **Frontend (SPA / statique / SSR appelant une API) → Vercel** — CDN + edge, déploiements de preview,
+  Hobby gratuit (non-commercial).
+- **Backend, workers, tout ce qui a besoin de la couche de données privée → le VPS.** Postgres/Qdrant/
+  Redis/LiteLLM/NATS sont privés via Tailscale — **Vercel ne peut pas joindre le tailnet**, donc seul le
+  code sur le serveur y accède.
+- **Monolithe (frontend+backend fusionnés) → toute l'app sur le VPS.**
+
+!!! tip "Test décisif"
+    *A-t-il besoin d'un accès direct à la couche de données privée ?* **Oui → VPS. Non → Vercel.**
+
+```
+  Navigateur → Vercel (frontend) ──fetch──▶ api.<proj>.devandre.sbs ─▶ Cloudflare Tunnel ─▶ backend VPS ─▶ données privées
+```
+
+L'API backend est une **app publique via le tunnel** (`api.<proj>.devandre.sbs`) avec **sa propre auth
+JWT** (pas Cloudflare Access), et son **`ALLOWED_ORIGINS`/CORS inclut l'origine Vercel**. DNS : l'hôte du
+frontend → Vercel (CNAME), `api.*` → le tunnel. La config frontend vit dans le **système d'env de
+Vercel**, pas SOPS. Les frontends hébergés sur Vercel consomment **0 RAM du VPS**.
+
 ## Capacité & montée en charge
 
 Un **tenant** ne fait tourner que *ses propres* conteneurs applicatifs ; il emprunte le Postgres partagé
@@ -164,10 +188,12 @@ Un **tenant** ne fait tourner que *ses propres* conteneurs applicatifs ; il empr
     Cloudflare LB + Postgres/Qdrant répliqués *seulement* si une vraie HA devient nécessaire (un projet
     séparé, bien plus gros).
 
-**Retrieva** est le tenant de référence (frontend + backend + crew + worker), prod-ifié : vrais secrets
-(pas ses défauts dev `JWT`/`ENCRYPTION_KEY`), URLs publiques sur `retrieva.devandre.sbs`, marqueurs de
-télémétrie `production`, le profil `ingest` s'il lui faut l'OCR, un mot de passe DB fort + un rôle
-`retrieva_ro`, et des `mem_limit` sur les quatre conteneurs — derrière Cloudflare Access comme toute app.
+**Retrieva** est le tenant de référence, **scindé** : son **frontend tourne sur Vercel**, et
+**backend + crew + worker tournent sur le VPS** (3 conteneurs, car ils ont besoin de la couche de données
+privée). Prod-ifié : vrais secrets (pas ses défauts dev `JWT`/`ENCRYPTION_KEY`), API backend sur
+`api.retrieva.devandre.sbs` (tunnel, auth JWT applicative) avec `ALLOWED_ORIGINS` = l'origine frontend
+Vercel, marqueurs de télémétrie `production`, le profil `ingest` s'il lui faut l'OCR, un mot de passe DB
+fort + un rôle `retrieva_ro`, et des `mem_limit` sur les trois conteneurs du serveur (frontend = 0 RAM VPS).
 
 ## L'exploiter
 

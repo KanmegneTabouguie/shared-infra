@@ -14,7 +14,7 @@
 - [ ] **Phase 2 — Backups / real 3-2-1** (`backup-to-r2.sh`, weekly Mac pull, monthly restore-drill)
 - [ ] **Phase 3 — Observability + internal HTTPS** (hostmetrics, alerts, Traefik DNS-01)
 - [ ] **Phase 4 — CI/CD** (`deploy.yml`, constrained OpenSSH deploy user)
-- [ ] **Phase 5 — First real tenant = Retrieva** (`new-project-db.sh retrieva`, prod-ify its compose, mem_limits)
+- [ ] **Phase 5 — First real tenant = Retrieva** (frontend→Vercel; backend/crew/worker→VPS; `api.retrieva.*` tunnel, CORS, mem_limits)
 
 The next review (per the last pass) is of the **real `bootstrap.sh` + `docker-compose.prod.yml`**, not
 the plan.
@@ -73,6 +73,41 @@ clarifications below).
 ```
 
 Authentik = **OIDC IdP** for Cloudflare Access + app SSO. Break-glass secrets live **off-box**.
+
+## Hosting placement — Vercel (frontend) vs VPS (backend + data)
+
+Default split, to keep the box lean and use the right tool per tier:
+
+- **Frontend (SPA / static / SSR that only calls an API) → Vercel** (CDN + edge, per-PR preview deploys,
+  free **Hobby** for non-commercial). Host frontends there *as much as possible*.
+- **Backend, workers, and anything that needs the private data layer → the VPS.** Postgres / Qdrant /
+  Redis / LiteLLM / NATS are **Tailscale-private + DOCKER-USER-firewalled** — **Vercel cannot reach the
+  tailnet**, so only code *on the box* can touch them directly.
+- **Monolith (frontend+backend merged, or SSR coupled to the DB) → the whole app on the VPS** as a normal
+  tenant.
+
+**Litmus: does it need direct access to the private data layer?** Yes → VPS. No (pure presentation over a
+public API) → Vercel.
+
+```
+  Browser → Vercel (frontend, CDN) ──fetch──▶ api.<proj>.devandre.sbs ─▶ Cloudflare Tunnel ─▶ VPS backend ─▶ private data
+```
+
+Consequences:
+- The backend API becomes a **public app via the Cloudflare Tunnel** at `api.<proj>.devandre.sbs`, authed
+  by **its own app JWT** (not Cloudflare Access — Access gates *human* dashboards; a SPA/API uses app
+  auth, or Access **service tokens** for pure server→server). The backend's **`ALLOWED_ORIGINS`/CORS must
+  include the Vercel frontend origin**.
+- **DNS (Terraform `cloudflare`):** the frontend host → **Vercel** (CNAME); `api.<proj>.*` → **Cloudflare
+  Tunnel** → the box. (Vercel projects/env/domains optionally managed by the `vercel/vercel` TF provider,
+  but Vercel's native git integration is the simpler default.)
+- **Capacity win:** Vercel-hosted frontends consume **zero VPS RAM** and scale on Vercel's CDN, not your
+  8 vCPU → the box holds more backends.
+- **Config/secrets:** frontend env (API URL, public keys) lives in **Vercel's env system** (per
+  Preview/Production), **not** SOPS; SOPS stays for the VPS backend. **Vercel Hobby = free
+  (non-commercial)**; Pro ($20/mo) only if a project turns commercial.
+- **Preview deploys** (per-PR frontend URLs) point at the **prod API** (via the tunnel) or a dedicated
+  staging API.
 
 ## Toolchain (IaC) — four layers, one source of truth per concern
 
@@ -178,7 +213,8 @@ keeps TF+Ansible from becoming sprawl on a single VPS: **nothing does another la
 | `terraform/versions.tf` | Add providers: `contabo/contabo`, `tailscale/tailscale`, `cloudflare/cloudflare` (alongside the existing `azurerm`); add an **S3 backend pointed at R2** (private bucket) for remote state. |
 | `terraform/contabo.tf` *(new)* | `contabo_secret` (SSH key) + `contabo_instance` (VPS 8, Ubuntu 24.04, EU/Nuremberg, `user_data = file("../deploy/cloud-init.yaml")`, `lifecycle { prevent_destroy = true }`); outputs the public + Tailscale host for the Ansible inventory. |
 | `terraform/tailscale.tf` *(new)* | `tailscale_tailnet_key` (tagged `tag:prod`, reusable, **no expiry**) fed into cloud-init; `tailscale_acl` (the ACL: `tag:prod` grants, `tag:ci`→`tag:prod:22`, optional `ssh`). Replaces the doc-only `acl.hujson`. |
-| `terraform/cloudflare.tf` *(new)* | The tunnel (`cloudflare_tunnel` + config → `http://traefik:80`), **Access apps + policies** (Authentik OIDC IdP, email-OTP backup), DNS records (`*.devandre.sbs`, `*.int.devandre.sbs`), the DNS-01 API token. Replaces the Phase-1 manual Cloudflare steps. |
+| `terraform/cloudflare.tf` *(new)* | The tunnel (`cloudflare_tunnel` + config → `http://traefik:80`), **Access apps + policies** (Authentik OIDC IdP, email-OTP backup), DNS records — **`api.<proj>.devandre.sbs` → tunnel** (backends) and **`<proj>.devandre.sbs` → Vercel (CNAME)** (frontends), `*.int.devandre.sbs` (admin) — and the DNS-01 API token. Replaces the Phase-1 manual Cloudflare steps. |
+| `terraform/vercel.tf` *(new, optional)* | `vercel/vercel` provider — frontend projects, env vars (API base per Preview/Production), custom domains. Optional: Vercel's native git integration is the simpler default; use TF only if you want frontends as code too. |
 | `terraform/terraform.tfvars` *(gitignored)* | Contabo API creds, Tailscale OAuth, Cloudflare token (same pattern as `subscription_id`). |
 | `deploy/cloud-init.yaml` *(new)* | **Minimum reach only:** sudo user + SSH pubkey, `python3`, Tailscale up with the TF key. No hardening here (that's Ansible). |
 | `deploy/ansible/` *(new)* | `inventory.ini` (one host, `ansible_host=<box-magicdns>`, from `terraform output`), `site.yml` (tags `provision-config`/`deploy`), and roles: `common` (apt, unattended-upgrades + reboot **window**), `hardening` (sshd, ufw deny + `tailscale0` + `41641/udp`), `docker` (Engine + compose + `daemon.json` log rotation), `firewall_docker` (**DOCKER-USER v4+v6 conntrack rules + the `After=docker` oneshot** — templated), `tailscale` (verify/up), `shared_infra` (read-only-deploy-key clone, place box age key + `make prod-secrets-decrypt`, `make prod-up`, install the backup + builder-prune systemd **timers as role templates**). **Replaces `bootstrap.sh` + the loose `deploy/*.{service,timer}` files.** |
@@ -238,28 +274,35 @@ Manual: `ansible-playbook site.yml --tags deploy` from the Mac (git pull + `make
 constrained deploy user (D). No registry/multi-arch. CI gates: `ansible-lint` + `--syntax-check`,
 `terraform validate`.
 
-**Phase 5 — First real tenant = Retrieva**
-`new-project-db.sh retrieva <strong-pass>` (now also makes `retrieva_ro`) → deploy Retrieva from
-`retrieva-app/docker-compose.shared.yml` as the reference prod tenant, consuming shared
-PG/Qdrant/LiteLLM/OTel/indra. **Prod-ify it** (its compose ships dev defaults — override via `.env.prod` +
-a prod overlay, never commit real secrets):
+**Phase 5 — First real tenant = Retrieva (split frontend/backend)**
+Per the hosting-placement rule, Retrieva splits: **frontend → Vercel**, **backend + crew + worker → the
+VPS** (3 containers on the box, not 4 — they need the private data layer). `new-project-db.sh retrieva
+<strong-pass>` (also makes `retrieva_ro`) → deploy the backend tier from
+`retrieva-app/docker-compose.shared.yml` consuming shared PG/Qdrant/LiteLLM/OTel/indra. **Prod-ify it**
+(its compose ships dev defaults — override via `.env.prod`, never commit real secrets):
 - **Real secrets** replace the hardcoded dev ones: `JWT_ACCESS_SECRET` / `JWT_REFRESH_SECRET` /
   `ENCRYPTION_KEY` (compose has `dev_…`/`0000…abcdef`) → strong values from `.env.prod.sops`.
-- **Public URLs:** `NODE_ENV=production`, `FRONTEND_URL`/`ALLOWED_ORIGINS` → `https://retrieva.devandre.sbs`
-  (not `retrieva.localhost`); the frontend reads the API base at **runtime** (no baked `NEXT_PUBLIC_*`).
+- **Split URLs + CORS:** backend API published at **`api.retrieva.devandre.sbs`** (Cloudflare Tunnel,
+  app-JWT auth — not Access); `NODE_ENV=production`, backend **`ALLOWED_ORIGINS` = the Vercel frontend
+  origin** (`https://retrieva.devandre.sbs` served by Vercel). The frontend's **API base is set in
+  Vercel's env** (`→ https://api.retrieva.devandre.sbs`), not baked.
 - **Telemetry markers:** `deployment.environment=prod`, `LANGFUSE_TRACING_ENVIRONMENT=production`,
   `LANGFUSE_PROMPT_LABEL=production` (the compose comment flags these).
 - **OCR:** if Retrieva ingests scans, enable the **`ingest` profile** (indra) in prod.
 - **DB:** strong `retrieva` password + the `retrieva_ro` role for DBeaver.
-- **`mem_limit` on all four containers** (frontend/backend/crew/worker) per the convention below.
-Retrieva behind Cloudflare Access (Authentik OIDC) + the Access-JWT forward-auth (C), like any app.
+- **`mem_limit` on the three box containers** (backend/crew/worker) per the convention below; the
+  **frontend runs on Vercel** (zero VPS RAM).
+- **Frontend on Vercel:** connect the repo (git integration) or `vercel/vercel` TF provider; env =
+  the API base; DNS `retrieva.devandre.sbs` → Vercel (CNAME), `api.retrieva.devandre.sbs` → tunnel.
 
 ## Capacity & scaling (multi-tenant)
 
 **Budget:** shared floor (core + Authentik + n8n) ≈ 7–9 GB; keep ~3–4 GB headroom → **~12–14 GB for
 tenant containers**. A tenant = *its own app containers only* (it borrows shared PG DB+role / Qdrant
-collection / Redis logical DB / LiteLLM / OTel `service.name`). Rough fit: ~15–20 light, ~8–12 medium, or
-~4–6 heavy (Retrieva-class, 4 containers ≈ 2–3 GB) tenants.
+collection / Redis logical DB / LiteLLM / OTel `service.name`). **Frontends on Vercel count for 0 GB
+here** (hosting-placement rule) — so the box mostly holds backends/workers, which are lighter. Rough fit:
+~15–20 light, ~8–12 medium backends, or ~4–6 heavy; Retrieva's *box* footprint is now 3 containers
+(backend/crew/worker) ≈ 1.5–2 GB with its frontend offloaded to Vercel.
 
 - **`mem_limit` convention (from tenant #1):** every tenant container sets `mem_limit` +
   `mem_reservation`, exactly like the shared services — so packing is deterministic and one runaway app
