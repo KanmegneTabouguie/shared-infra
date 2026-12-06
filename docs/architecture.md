@@ -28,10 +28,12 @@ shared-infra/ (dedicated compose, external network « shared-infra-net »)
 └── erpnext          :8080  (opt-in «hr», MariaDB)       HR source emitting JML events → NATS
 
 CLOUD-FREE (EU, creds in .env):
-  Azure + Anthropic (models) · Grafana Cloud (app) · Langfuse Cloud (LLM) · Resend (email) · R2 (storage)
+  Azure + Anthropic (models) · Grafana Cloud (app) · Langfuse Cloud (LLM)
+  Resend (outbound email) · Cloudflare Email Routing (inbound → Gmail) · R2 (storage)
 
 a project (Retrieva…) → shared network: Traefik(hostname) · postgres · qdrant · litellm · otel · nats
                       → direct cloud (SDK + creds):        Resend · R2
+  email domain = kanmegne.com (Resend send + Cloudflare Routing receive) — see docs/email.md
 ```
 
 ## Why this split

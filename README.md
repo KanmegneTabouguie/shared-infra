@@ -69,7 +69,7 @@ storage) sont mutualisées.* Séparation logique par projet : 1 DB / collection 
 | **Qdrant** (local)                  | ✅          | **1 collection par projet**                                                                 |
 | **Redis** (local)                   | 🟡          | index de DB par projet **ou** dédié (léger)                                              |
 | **cloudflared** (local)             | ✅ opt-in   | 1 tunnel → expo publique via Traefik + Access                                                    |
-| **Resend** (cloud)                  | ✅          | email transactionnel ; **1 clé API** partagée ; `from @devandre.sbs`                    |
+| **Resend** (cloud)                  | ✅          | email transactionnel ; **1 clé API** partagée ; `from @kanmegne.com`                    |
 | **Cloudflare R2** (cloud)           | ✅          | object storage S3-compat ; **1 bucket par projet**                                          |
 | ~~Ollama~~ · ~~MinIO~~ · ~~Mailpit~~ | ❌ retirés | remplacés par cloud (Azure/Anthropic · R2 · Resend)                                            |
 
@@ -94,7 +94,7 @@ Callback **Langfuse Cloud** au gateway (cf. §5). Cloudflare AI Gateway en faça
 
 ## 4. Exposition externe (opt-in) = Cloudflare Tunnel + Access
 
-`cloudflared` (OFF par défaut), tunnel sortant (0 port ouvert) → `<projet>.devandre.sbs` via Traefik.
+`cloudflared` (OFF par défaut), tunnel sortant (0 port ouvert) → `<projet>.kanmegne.com` via Traefik.
 **🔒 Cloudflare Access OBLIGATOIRE** devant chaque hostname public (protège données + facture LLM).
 Creds : **nouveau tunnel** à créer (les anciens sont partis avec le cluster) → `CLOUDFLARE_TUNNEL_TOKEN`.
 
@@ -142,14 +142,17 @@ reçus par le collecteur et exportés vers Grafana (prouvé via le debug exporte
 > bascule vers un modèle premium (fallback) reste visible via le coût. **Correctif réel quand le besoin est là =
 > upgrade de l'image litellm** (les versions récentes corrigent le mapping `gen_ai`).
 
-## 6. Email (Resend) + Object storage (Cloudflare R2) — cloud, creds partagés
+## 6. Email (Resend + Cloudflare Routing) + Object storage (Cloudflare R2) — cloud, creds partagés
 
-Pas de conteneur local — des **API cloud** via creds dans `shared-infra/.env`.
+Pas de conteneur local — des **API cloud** via creds dans `shared-infra/.env`. **Détail + runbook : [docs/email.md](docs/email.md).**
 
-- **Resend (email transactionnel, free ~3k/mois, 100/j).** Les apps envoient via l'API/SMTP Resend + `RESEND_API_KEY`.
-  Domaine d'envoi = `devandre.sbs` (déjà sur Cloudflare → vérif DNS facile). **Retrieva l'utilise déjà en prod.**
-  ⚠️ Resend **envoie de VRAIS emails** (pas un catcher) → en dev, utilise une **adresse catch-all / la tienne** pour
-  ne pas spammer ni cramer le quota.
+- **Resend (SORTANT, email transactionnel, free ~3k/mois, 100/j).** Les apps envoient via l'API/SMTP Resend + `RESEND_API_KEY`.
+  Domaine d'envoi = **`kanmegne.com`** (vérifié DKIM + return-path `send.kanmegne.com` — coexiste avec le Routing entrant).
+  `from` par projet (`noreply@<proj>.kanmegne.com`, tag Resend). ⚠️ Resend **envoie de VRAIS emails** (pas un catcher) →
+  en dev, `RESEND_API_KEY` vide = no-op ; sinon utilise **ta propre adresse** pour ne pas spammer ni cramer le quota.
+- **Cloudflare Email Routing (ENTRANT, free).** Catch-all + `contact@`/`admin@`/`support@`@kanmegne.com → **Gmail**
+  (`kanmegnea@gmail.com`). Zéro boîte hébergée. **Répond-as** : Gmail « Send mail as » via le SMTP Resend affiche
+  `contact@kanmegne.com`. (MX/SPF racine = Cloudflare ; Resend sur `send.` → aucun conflit ; c'est pourquoi **pas de Zoho**.)
 - **Cloudflare R2 (object storage S3-compat, free 10 Go + egress 0).** SDK AWS S3 pointé sur l'endpoint R2.
   **1 bucket par projet** (`retrieva`, `projet_x`…). ⚠️ Clés R2 **à régénérer** (les anciennes étaient dans Vault → parties).
 
@@ -170,7 +173,7 @@ Pas de conteneur local — des **API cloud** via creds dans `shared-infra/.env`.
 | Qdrant                | 1 collection (`projet_x_<usage>`)                                      |
 | Redis                 | 1 index de DB ou préfixe de clés                                       |
 | LiteLLM               | alias (stateless)                                                        |
-| Traefik / cloudflared | 1 hostname (`.localhost` / `.devandre.sbs`)                          |
+| Traefik / cloudflared | 1 hostname (`.localhost` / `.kanmegne.com`)                          |
 | Observabilité        | 1 `service.name` + `project`                                         |
 | **R2**          | **1 bucket par projet**                                            |
 | **Resend**      | tag/`from` par projet (clé partagée)                                 |
@@ -269,7 +272,7 @@ projet (Retrieva…) → réseau partagé : Traefik(hostname) · postgres · qdr
 | Service               | Accès                                     | Outil                                        |
 | --------------------- | ------------------------------------------ | -------------------------------------------- |
 | Apps (local)          | `http://<projet>.localhost`              | navigateur (Traefik)                         |
-| Apps (public, opt-in) | `https://<projet>.devandre.sbs` (Access) | navigateur (tunnel)                          |
+| Apps (public, opt-in) | `https://<projet>.kanmegne.com` (Access) | navigateur (tunnel)                          |
 | **PostgreSQL**  | `localhost:5432`                         | **DBeaver** (« Show all databases ») |
 | Qdrant                | `http://localhost:6333/dashboard`        | dashboard Qdrant                             |
 | LiteLLM               | `localhost:4000/v1` · `/health`       | OpenAI-compat                                |

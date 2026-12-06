@@ -5,6 +5,13 @@ terraform {
       source  = "hashicorp/azurerm"
       version = "~> 4.0"
     }
+    # cloudflare — zone DNS + Email Routing (entrant) + enregistrements de vérif Resend (sortant).
+    # Ajouté pour la capacité e-mail (docs/email.md) ; PARTAGÉ avec le futur tunnel/Access (deploy/PLAN.md).
+    # NB : la config du tunnel + Access + DNS app (contabo/tailscale providers) arrive avec le build du VPS.
+    cloudflare = {
+      source  = "cloudflare/cloudflare"
+      version = "~> 4.0"
+    }
   }
 }
 # NB — pas de provider AWS ici : Bedrock n'a RIEN à créer en IaC (accès modèles = console-only ;
@@ -17,4 +24,10 @@ terraform {
 provider "azurerm" {
   features {}
   subscription_id = var.subscription_id
+}
+
+# Auth = API token scopé (Zone:Edit + Email Routing:Edit sur kanmegne.com). Dans terraform.tfvars
+# (gitigné), jamais commité. Voir docs/email.md pour le runbook + les valeurs Resend à renseigner.
+provider "cloudflare" {
+  api_token = var.cloudflare_api_token
 }

@@ -31,8 +31,11 @@
 | Models (chat + embeddings) | **Azure OpenAI** + **Anthropic** | `AZURE_*`, `ANTHROPIC_API_KEY` |
 | App telemetry | **Grafana Cloud** (EU) | `GRAFANA_CLOUD_OTLP_*` |
 | LLM observability | **Langfuse Cloud** (EU) | `LANGFUSE_*` |
-| Transactional email | **Resend** | `RESEND_API_KEY`, `EMAIL_FROM` |
+| Transactional email (outbound) | **Resend** | `RESEND_API_KEY`, `EMAIL_FROM` |
+| Inbound email (routing → Gmail) | **Cloudflare Email Routing** | — (DNS/dashboard, no env) |
 | Object storage (S3-compat) | **Cloudflare R2** | `R2_*` |
+
+> Email is a two-direction capability (Resend out, Cloudflare Routing in) on one brand domain — see [Email](email.md).
 
 ## Per-project isolation — mandatory
 
@@ -42,10 +45,11 @@
 | Qdrant | 1 collection — `project_x_<usage>` |
 | Redis | 1 logical DB index or key prefix |
 | LiteLLM | alias (stateless) |
-| Traefik / cloudflared | 1 hostname — `*.localhost` / `*.devandre.sbs` |
+| Traefik / cloudflared | 1 hostname — `*.localhost` / `*.kanmegne.com` |
 | Observability | 1 `service.name` + `project` resource attribute |
 | Cloudflare R2 | **1 bucket per project** |
-| Resend | tag / `from` per project (shared key) |
+| Resend (outbound email) | tag / `from` per project (shared key) — `noreply@<proj>.kanmegne.com`, see [Email](email.md) |
+| Cloudflare Email Routing (inbound) | role address via catch-all → Gmail (`<proj>@kanmegne.com`) |
 
 ## The LLM gateway (LiteLLM)
 

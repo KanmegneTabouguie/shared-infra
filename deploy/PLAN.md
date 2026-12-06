@@ -90,11 +90,11 @@ Default split, to keep the box lean and use the right tool per tier:
 public API) → Vercel.
 
 ```
-  Browser → Vercel (frontend, CDN) ──fetch──▶ api.<proj>.devandre.sbs ─▶ Cloudflare Tunnel ─▶ VPS backend ─▶ private data
+  Browser → Vercel (frontend, CDN) ──fetch──▶ api.<proj>.kanmegne.com ─▶ Cloudflare Tunnel ─▶ VPS backend ─▶ private data
 ```
 
 Consequences:
-- The backend API becomes a **public app via the Cloudflare Tunnel** at `api.<proj>.devandre.sbs`, authed
+- The backend API becomes a **public app via the Cloudflare Tunnel** at `api.<proj>.kanmegne.com`, authed
   by **its own app JWT** (not Cloudflare Access — Access gates *human* dashboards; a SPA/API uses app
   auth, or Access **service tokens** for pure server→server). The backend's **`ALLOWED_ORIGINS`/CORS must
   include the Vercel frontend origin**.
@@ -178,7 +178,7 @@ keeps TF+Ansible from becoming sprawl on a single VPS: **nothing does another la
   path), so use **`ports: !override`** listing only what prod should expose on the host — **`"443:443"`**
   (admin websecure, Tailnet-only via DOCKER-USER) — which drops the base file's `80`/`8081`. cloudflared
   still reaches `traefik:80` over the **Docker network**. The spoof test must run **inside the Docker
-  network** (`docker run --rm --network <net> curlimages/curl -H 'Host: app.devandre.sbs' http://traefik`
+  network** (`docker run --rm --network <net> curlimages/curl -H 'Host: app.kanmegne.com' http://traefik`
   → expect **401/403**), because with host :80 unpublished an external curl just gets connection-refused
   and proves nothing.
 - **E — Restore drill runs on the Mac, not the box.** Since #5 the box can't decrypt backups. The
@@ -202,18 +202,18 @@ keeps TF+Ansible from becoming sprawl on a single VPS: **nothing does another la
 | `docker-compose.yml` | **No port change.** Pin floating tags (`litellm:main-stable`, `otel…:latest`, `cloudflared:latest`) to versions/digests. |
 | `docker-compose.prod.yml` *(new)* | `mem_limit`/`mem_reservation` per service (below); Redis `--maxmemory … --maxmemory-policy volatile-lru`; **`traefik.ports: !override ["443:443"]`** — keeps the Tailscale admin 443, drops public 80/8081 (fix D); mount `otel/config.prod.yaml` + `traefik/dynamic.prod/`; the Access-JWT forward-auth middleware (fix C). |
 | `.sops.yaml` | `.env.prod(.sops)?` rule → **two recipients** (Mac + box); dev `.env` rule Mac-only (#4). |
-| `.env.prod.sops` *(new, committed)* / `.env.prod` *(gitignored)* | Prod values: strong PG superuser, Authentik secret/bootstrap, n8n encryption key, `CLOUDFLARE_TUNNEL_TOKEN`, `CF_DNS_API_TOKEN`, scoped `R2_*`, prod DB passwords, `deployment.environment=prod`. |
+| `.env.prod.sops` *(new, committed)* / `.env.prod` *(gitignored)* | Prod values: strong PG superuser, Authentik secret/bootstrap, n8n encryption key, `CLOUDFLARE_TUNNEL_TOKEN`, `CF_DNS_API_TOKEN`, scoped `R2_*`, prod DB passwords, **`RESEND_API_KEY` + `EMAIL_FROM`/`RESEND_FROM_EMAIL`=`noreply@kanmegne.com`** (same Resend key as dev — see `docs/email.md`), `deployment.environment=prod`. |
 | `.gitignore` | Add `.env.prod`. |
 | `Makefile` | `prod-secrets-{decrypt,encrypt,edit}`, `prod-up`, `prod-down`, `prod-logs`, `prod-ps`. |
 | `scripts/new-project-db.sh` | Extend to also create `<proj>_ro` (SELECT + default privileges). |
 | `otel/config.prod.yaml` *(new)* | `hostmetrics` receiver → Grafana Cloud (the 80% rule lives in Grafana Cloud). |
-| `traefik/dynamic.prod/*.yml` *(new)* | Public routers on `web` **behind the Access-JWT forward-auth** (C); admin routers on `websecure` + `certResolver: le` on `*.int.devandre.sbs` (Tailscale-only). |
+| `traefik/dynamic.prod/*.yml` *(new)* | Public routers on `web` **behind the Access-JWT forward-auth** (C); admin routers on `websecure` + `certResolver: le` on `*.int.kanmegne.com` (Tailscale-only). |
 | `scripts/backup-to-r2.sh` *(new)* | `pg_dumpall` (covers n8n — it's `DB_TYPE=postgresdb`) + Qdrant snapshot + **`nats stream backup HR_LIFECYCLE <dir>`** (consistent + saves consumer state — **not** a live-volume tar, which can catch a half-written file; tar only if NATS is stopped briefly). Run the NATS backup from a **`natsio/nats-box` container on the Docker network** — `docker run --rm --network <net> -v <dir>:/backup natsio/nats-box nats -s nats://nats:4222 stream backup HR_LIFECYCLE /backup` — so no NATS CLI on the host and no published 4222. Then `age -r <backup-pubkey>` → R2; **delete local snapshot**; healthchecks.io ping. n8n's `N8N_ENCRYPTION_KEY` decrypts its Postgres-stored credentials — keep it in `.env.prod.sops` **and** in the off-box vault (so restore doesn't depend on git + the one Mac key). |
 | `scripts/restore-drill.sh` *(new, Mac-side)* | Decrypt the weekly copy + restore **all three**: Postgres dump → throwaway dev DB; Qdrant snapshot → throwaway collection; **`nats stream restore` → a throwaway NATS**; assert row/point/**message** counts (fix E + extras). |
-| `terraform/versions.tf` | Add providers: `contabo/contabo`, `tailscale/tailscale`, `cloudflare/cloudflare` (alongside the existing `azurerm`); add an **S3 backend pointed at R2** (private bucket) for remote state. |
+| `terraform/versions.tf` | Add providers: `contabo/contabo`, `tailscale/tailscale` (**`cloudflare/cloudflare` is already added** — for the email block); add an **S3 backend pointed at R2** (private bucket) for remote state. |
 | `terraform/contabo.tf` *(new)* | `contabo_secret` (SSH key) + `contabo_instance` (VPS 8, Ubuntu 24.04, EU/Nuremberg, `user_data = file("../deploy/cloud-init.yaml")`, `lifecycle { prevent_destroy = true }`); outputs the public + Tailscale host for the Ansible inventory. |
 | `terraform/tailscale.tf` *(new)* | `tailscale_tailnet_key` (tagged `tag:prod`, reusable, **no expiry**) fed into cloud-init; `tailscale_acl` (the ACL: `tag:prod` grants, `tag:ci`→`tag:prod:22`, optional `ssh`). Replaces the doc-only `acl.hujson`. |
-| `terraform/cloudflare.tf` *(new)* | The tunnel (`cloudflare_tunnel` + config → `http://traefik:80`), **Access apps + policies** (Authentik OIDC IdP, email-OTP backup), DNS records — **`api.<proj>.devandre.sbs` → tunnel** (backends) and **`<proj>.devandre.sbs` → Vercel (CNAME)** (frontends), `*.int.devandre.sbs` (admin) — and the DNS-01 API token. Replaces the Phase-1 manual Cloudflare steps. |
+| `terraform/cloudflare.tf` *(the email block already exists — see `docs/email.md`)* | **Email (already authored):** `cloudflare_email_routing_settings` + `_catch_all` + `_rule` (contact@/admin@/support@ → Gmail) + `cloudflare_record`s for the Resend verification (`send.` MX/SPF, `resend._domainkey` DKIM, `_dmarc`) — **no root MX/SPF** (coexistence rule). **To add with the box:** the tunnel (`cloudflare_tunnel` + config → `http://traefik:80`), **Access apps + policies** (Authentik OIDC IdP, email-OTP backup), app DNS records — **`api.<proj>.kanmegne.com` → tunnel** (backends) and **`<proj>.kanmegne.com` → Vercel (CNAME)** (frontends), `*.int.kanmegne.com` (admin) — and the DNS-01 API token. Replaces the Phase-1 manual Cloudflare steps. The `cloudflare` provider is **already** in `versions.tf` (added for email). |
 | `terraform/vercel.tf` *(new, optional)* | `vercel/vercel` provider — frontend projects, env vars (API base per Preview/Production), custom domains. Optional: Vercel's native git integration is the simpler default; use TF only if you want frontends as code too. |
 | `terraform/terraform.tfvars` *(gitignored)* | Contabo API creds, Tailscale OAuth, Cloudflare token (same pattern as `subscription_id`). |
 | `deploy/cloud-init.yaml` *(new)* | **Minimum reach only:** sudo user + SSH pubkey, `python3`, Tailscale up with the TF key. No hardening here (that's Ansible). |
@@ -252,7 +252,7 @@ oneshot; Docker + compose + `daemon.json` log rotation; unattended-upgrades rebo
 `age-keygen` **on the box** → copy only the **public** key to the Mac → **on the Mac** add it to
 `.sops.yaml`, encrypt `.env.prod.sops`, commit → **`git pull` on the box** (`sops updatekeys` on rotation).
 The `shared_infra` Ansible role runs `make prod-up` (core + Authentik + n8n + cloudflared). The Cloudflare
-Tunnel → `<app>.devandre.sbs` → `http://traefik:80`, the **Access apps (every app except Authentik, #8) +
+Tunnel → `<app>.kanmegne.com` → `http://traefik:80`, the **Access apps (every app except Authentik, #8) +
 email-OTP backup login**, and DNS are **already created in Phase 0a (Terraform)** — here you just verify
 the routes resolve. Turn on the **Access-JWT-validating forward-auth** (C) via the prod Traefik dynamic
 config. Confirm `traefik` publishes **no :80** on the host (D).
@@ -266,7 +266,7 @@ the latest backup to the Mac** (3rd copy). **Monthly restore-drill on the Mac** 
 `otel/config.prod.yaml` host metrics → Grafana Cloud; create the **80%-disk alert rule**, a
 **`used_memory`→maxmemory** Redis alert (#9), and a **LiteLLM ~80%-of-budget spend alert** (per-key).
 Then Traefik **DNS-01** (`CF_DNS_API_TOKEN`) + `websecure`
-routers → LE certs on `*.int.devandre.sbs` over Tailscale.
+routers → LE certs on `*.int.kanmegne.com` over Tailscale.
 
 **Phase 4 — CI/CD** (optional; start manual)
 Manual: `ansible-playbook site.yml --tags deploy` from the Mac (git pull + `make prod-up`). Then
@@ -282,10 +282,10 @@ VPS** (3 containers on the box, not 4 — they need the private data layer). `ne
 (its compose ships dev defaults — override via `.env.prod`, never commit real secrets):
 - **Real secrets** replace the hardcoded dev ones: `JWT_ACCESS_SECRET` / `JWT_REFRESH_SECRET` /
   `ENCRYPTION_KEY` (compose has `dev_…`/`0000…abcdef`) → strong values from `.env.prod.sops`.
-- **Split URLs + CORS:** backend API published at **`api.retrieva.devandre.sbs`** (Cloudflare Tunnel,
+- **Split URLs + CORS:** backend API published at **`api.retrieva.kanmegne.com`** (Cloudflare Tunnel,
   app-JWT auth — not Access); `NODE_ENV=production`, backend **`ALLOWED_ORIGINS` = the Vercel frontend
-  origin** (`https://retrieva.devandre.sbs` served by Vercel). The frontend's **API base is set in
-  Vercel's env** (`→ https://api.retrieva.devandre.sbs`), not baked.
+  origin** (`https://retrieva.kanmegne.com` served by Vercel). The frontend's **API base is set in
+  Vercel's env** (`→ https://api.retrieva.kanmegne.com`), not baked.
 - **Telemetry markers:** `deployment.environment=prod`, `LANGFUSE_TRACING_ENVIRONMENT=production`,
   `LANGFUSE_PROMPT_LABEL=production` (the compose comment flags these).
 - **OCR:** if Retrieva ingests scans, enable the **`ingest` profile** (indra) in prod.
@@ -293,7 +293,7 @@ VPS** (3 containers on the box, not 4 — they need the private data layer). `ne
 - **`mem_limit` on the three box containers** (backend/crew/worker) per the convention below; the
   **frontend runs on Vercel** (zero VPS RAM).
 - **Frontend on Vercel:** connect the repo (git integration) or `vercel/vercel` TF provider; env =
-  the API base; DNS `retrieva.devandre.sbs` → Vercel (CNAME), `api.retrieva.devandre.sbs` → tunnel.
+  the API base; DNS `retrieva.kanmegne.com` → Vercel (CNAME), `api.retrieva.kanmegne.com` → tunnel.
 
 ## Capacity & scaling (multi-tenant)
 
@@ -348,7 +348,7 @@ here** (hosting-placement rule) — so the box mostly holds backends/workers, wh
    `ip6tables -S DOCKER-USER` present.
 7. DBeaver prod: connects to `<box-magicdns>:5432`, lists DBs, writes blocked on the `_ro` role.
 8. **Access + bypass (C/D):** host publishes **443 but NOT 80** (`ss -tlnp` on the box / `curl
-   http://<box>:80` from the Mac → refused); `https://<app>.devandre.sbs` → Access challenge → app;
+   http://<box>:80` from the Mac → refused); `https://<app>.kanmegne.com` → Access challenge → app;
    **inside the Docker net** `docker run --rm --network <net> curlimages/curl -H 'Host: <app>…'
    http://traefik` → **401/403** (forged JWT rejected by signature/`aud` check).
 9. **Backup/restore (E):** backup lands immutably in R2; weekly copy on the Mac; **monthly Mac-side
@@ -356,7 +356,7 @@ here** (hosting-placement rule) — so the box mostly holds backends/workers, wh
    **and the NATS stream → throwaway NATS**, asserting row/point/message counts match.
 10. **Lockout drills (#3/#8):** reach the box via **Contabo VNC + local sudo**; log into Access via
     **email-OTP** with Authentik stopped.
-11. Internal HTTPS (confirms 443 IS published for admin): `curl --resolve` an `*.int.devandre.sbs` host
+11. Internal HTTPS (confirms 443 IS published for admin): `curl --resolve` an `*.int.kanmegne.com` host
     over Tailscale → valid LE cert.
 12. Observability: host metrics + app traces in Grafana Cloud/Langfuse; **disk-80%, Redis-memory, and
     LiteLLM ~80%-spend** alerts all fire in a test.

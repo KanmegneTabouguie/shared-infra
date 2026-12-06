@@ -111,7 +111,7 @@ cd deploy/ansible && ansible-playbook site.yml --tags provision-config   # 0c �
   amont* d'Access). Gardé à jour ; Access a un **login de secours par code e-mail** et n8n/Grafana
   gardent des comptes **admin locaux** pour qu'une panne d'Authentik ne verrouille pas tout.
 - **L'admin passe par Tailscale uniquement.** Postgres `5432`, Qdrant, les dashboards et Traefik `:443`
-  (avec de vrais certs Let's Encrypt via **DNS-01** sur `*.int.devandre.sbs`) ne sont joignables que par
+  (avec de vrais certs Let's Encrypt via **DNS-01** sur `*.int.kanmegne.com`) ne sont joignables que par
   le tailnet ; le nœud rejoint avec une **auth key taguée** (`tag:prod`, sans expiration) et une **ACL**.
 - **Secrets :** SOPS+age avec une **clé age propre au serveur** (le `.env` de dev reste Mac-only) ; le
   serveur clone avec une **deploy key en lecture seule** et n'écrit jamais dans git.
@@ -156,10 +156,10 @@ privée** :
     *A-t-il besoin d'un accès direct à la couche de données privée ?* **Oui → VPS. Non → Vercel.**
 
 ```
-  Navigateur → Vercel (frontend) ──fetch──▶ api.<proj>.devandre.sbs ─▶ Cloudflare Tunnel ─▶ backend VPS ─▶ données privées
+  Navigateur → Vercel (frontend) ──fetch──▶ api.<proj>.kanmegne.com ─▶ Cloudflare Tunnel ─▶ backend VPS ─▶ données privées
 ```
 
-L'API backend est une **app publique via le tunnel** (`api.<proj>.devandre.sbs`) avec **sa propre auth
+L'API backend est une **app publique via le tunnel** (`api.<proj>.kanmegne.com`) avec **sa propre auth
 JWT** (pas Cloudflare Access), et son **`ALLOWED_ORIGINS`/CORS inclut l'origine Vercel**. DNS : l'hôte du
 frontend → Vercel (CNAME), `api.*` → le tunnel. La config frontend vit dans le **système d'env de
 Vercel**, pas SOPS. Les frontends hébergés sur Vercel consomment **0 RAM du VPS**.
@@ -191,7 +191,7 @@ Un **tenant** ne fait tourner que *ses propres* conteneurs applicatifs ; il empr
 **Retrieva** est le tenant de référence, **scindé** : son **frontend tourne sur Vercel**, et
 **backend + crew + worker tournent sur le VPS** (3 conteneurs, car ils ont besoin de la couche de données
 privée). Prod-ifié : vrais secrets (pas ses défauts dev `JWT`/`ENCRYPTION_KEY`), API backend sur
-`api.retrieva.devandre.sbs` (tunnel, auth JWT applicative) avec `ALLOWED_ORIGINS` = l'origine frontend
+`api.retrieva.kanmegne.com` (tunnel, auth JWT applicative) avec `ALLOWED_ORIGINS` = l'origine frontend
 Vercel, marqueurs de télémétrie `production`, le profil `ingest` s'il lui faut l'OCR, un mot de passe DB
 fort + un rôle `retrieva_ro`, et des `mem_limit` sur les trois conteneurs du serveur (frontend = 0 RAM VPS).
 
