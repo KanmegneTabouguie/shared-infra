@@ -55,6 +55,7 @@ plugins:
             Architecture: Architecture
             Getting Started: Démarrage
             Services: Services
+            Authentik App Registration: Enregistrement d'app Authentik
             Secrets & Vaultwarden: Secrets & Vaultwarden
             Content Safety & Evals: Content Safety & Évals
             Observability & Cost: Observabilité & Coûts
@@ -81,6 +82,7 @@ nav:
   - Architecture: architecture.md
   - Getting Started: getting-started.md
   - Services: services.md
+  - Authentik App Registration: authentik-app-registration.md
   - Secrets & Vaultwarden: secrets.md
   - Content Safety & Evals: safety-evals.md
   - Observability & Cost: observability-cost.md
