@@ -36,8 +36,12 @@ This revision incorporates two security-review passes (design fixes #1–#11, im
 clarifications below).
 
 **Key facts (from exploration):**
-- `postgres/`+`indra/` Dockerfiles build from **multi-arch bases** → native x86 build on the box, **no
-  multi-arch CI**; deploy = `git pull && build && up`.
+- **Custom images are built in CI → `ghcr.io`, the box pulls** (not built on the box): CI builds **amd64**
+  → `ghcr.io/kanmegnetabouguie/<img>:<sha>` (public → anonymous pull, no secret; + cosign/SBOM); prod
+  deploy = **`compose pull && up`**. The **Mac builds its own arm64 locally** for dev → **no multi-arch
+  buildx needed** (each env its arch). Only *custom* images (the PostGIS+pgvector Postgres, indra, tenant
+  backends) go to ghcr; **third-party images** (traefik/qdrant/redis/litellm/authentik/n8n/cloudflared/
+  presidio/nats) are pulled from their own registries, unchanged.
 - All ports bind `0.0.0.0`. **Docker's iptables chains run BEFORE ufw** → the real firewall is in
   `DOCKER-USER` (v4 **and** v6).
 - Traefik is HTTP-only today (file provider, `*.localhost`). Secrets are SOPS+age (`.env.sops` committed,
@@ -153,8 +157,10 @@ keeps TF+Ansible from becoming sprawl on a single VPS: **nothing does another la
   login**; keep **local admin** in n8n/Grafana.
 - **#9 Redis** → `volatile-lru` + TTLs on caches; **alert on `used_memory`** before the cap (else writes
   OOM-error once full).
-- **#10 Disk hygiene** → `daemon.json` log rotation; `docker builder prune` timer; delete local Qdrant
-  snapshot post-upload; **Grafana Cloud alert rule** at 80% (OTel only *ships* the metric).
+- **#10 Disk hygiene** → `daemon.json` log rotation; delete local Qdrant snapshot post-upload;
+  **Grafana Cloud alert rule** at 80% (OTel only *ships* the metric). (Builds moved to CI/ghcr → the box
+  barely builds, so a `docker builder prune` timer is now optional; a `docker image prune` for old pulled
+  tags is the relevant one instead.)
 
 ## Implementation fixes from review pass 2 (must-fix before Phase 1)
 
@@ -199,8 +205,9 @@ keeps TF+Ansible from becoming sprawl on a single VPS: **nothing does another la
 
 | File | Change |
 |---|---|
-| `docker-compose.yml` | **No port change.** Pin floating tags (`litellm:main-stable`, `otel…:latest`, `cloudflared:latest`) to versions/digests. |
-| `docker-compose.prod.yml` *(new)* | `mem_limit`/`mem_reservation` per service (below); Redis `--maxmemory … --maxmemory-policy volatile-lru`; **`traefik.ports: !override ["443:443"]`** — keeps the Tailscale admin 443, drops public 80/8081 (fix D); mount `otel/config.prod.yaml` + `traefik/dynamic.prod/`; the Access-JWT forward-auth middleware (fix C). |
+| `docker-compose.yml` | **No port change.** Pin floating third-party tags (`litellm:main-stable`, `otel…:latest`, `cloudflared:latest`) to versions/digests. Custom services keep `build:` (used by dev on the Mac). |
+| `docker-compose.prod.yml` *(new)* | `mem_limit`/`mem_reservation` per service (below); Redis `--maxmemory … --maxmemory-policy volatile-lru`; **`traefik.ports: !override ["443:443"]`** — keeps the Tailscale admin 443, drops public 80/8081 (fix D); mount `otel/config.prod.yaml` + `traefik/dynamic.prod/`; the Access-JWT forward-auth middleware (fix C). **Pins custom images to `image: ghcr.io/kanmegnetabouguie/<img>:<sha>`** (overriding the base `build:`) → prod `compose pull && up`, no build on the box. |
+| `.github/workflows/build-images.yml` *(new)* | On push to `main`: build the **custom** images (PostGIS+pgvector Postgres, indra) **amd64** → push `ghcr.io/kanmegnetabouguie/<img>:<sha>` (public) + Trivy + cosign/SBOM. Tenant backends (Retrieva) are built by **their own** repos' CI. |
 | `.sops.yaml` | `.env.prod(.sops)?` rule → **two recipients** (Mac + box); dev `.env` rule Mac-only (#4). |
 | `.env.prod.sops` *(new, committed)* / `.env.prod` *(gitignored)* | Prod values: strong PG superuser, Authentik secret/bootstrap, n8n encryption key, `CLOUDFLARE_TUNNEL_TOKEN`, `CF_DNS_API_TOKEN`, scoped `R2_*`, prod DB passwords, **`RESEND_API_KEY` + `EMAIL_FROM`/`RESEND_FROM_EMAIL`=`noreply@kanmegne.com`** (same Resend key as dev — see `docs/email.md`), `deployment.environment=prod`. |
 | `.gitignore` | Add `.env.prod`. |
@@ -269,10 +276,11 @@ Then Traefik **DNS-01** (`CF_DNS_API_TOKEN`) + `websecure`
 routers → LE certs on `*.int.kanmegne.com` over Tailscale.
 
 **Phase 4 — CI/CD** (optional; start manual)
-Manual: `ansible-playbook site.yml --tags deploy` from the Mac (git pull + `make prod-up`). Then
-`deploy.yml` runs the same playbook via a Tailscale ephemeral `tag:ci` node over **OpenSSH** as the
-constrained deploy user (D). No registry/multi-arch. CI gates: `ansible-lint` + `--syntax-check`,
-`terraform validate`.
+`build-images.yml` builds the custom images (amd64) → `ghcr.io` on push to `main`. Deploy: manual
+`ansible-playbook site.yml --tags deploy` from the Mac (git pull + **`compose pull`** + `make prod-up`);
+then `deploy.yml` runs the same playbook via a Tailscale ephemeral `tag:ci` node over **OpenSSH** as the
+constrained deploy user (D). Images in ghcr are **amd64 single-arch** (the box is amd64; the Mac builds
+arm64 locally) → no buildx. CI gates: `ansible-lint` + `--syntax-check`, `terraform validate`.
 
 **Phase 5 — First real tenant = Retrieva (split frontend/backend)**
 Per the hosting-placement rule, Retrieva splits: **frontend → Vercel**, **backend + crew + worker → the

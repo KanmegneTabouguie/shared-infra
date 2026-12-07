@@ -81,7 +81,9 @@ cd deploy/ansible && ansible-playbook site.yml --tags provision-config   # 0c �
     **Secrets stay SOPS+age** — no `ansible-vault`; Terraform tokens live in `terraform.tfvars`
     (gitignored) + private R2 state. `terraform destroy` **cancels the paid Contabo contract**, so the
     instance carries `prevent_destroy`. Terraform doesn't beat Contabo stock-outs (same API pool as the
-    console).
+    console). **Custom images are built in CI → `ghcr.io` (public, amd64) and *pulled* on the box**
+    (`compose pull && up`) — no build load or cache on the box; the Mac builds arm64 locally for dev.
+    Third-party images come from their own registries, unchanged.
 
 ## Security model
 
