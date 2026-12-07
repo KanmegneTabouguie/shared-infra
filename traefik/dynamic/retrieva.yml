@@ -16,8 +16,8 @@ http:
     retrieva:
       loadBalancer:
         servers:
-          - url: "http://rncp39583-frontend-1:3000"
+          - url: "http://retrieva-app-frontend-1:3000"
     retrieva-api:
       loadBalancer:
         servers:
-          - url: "http://rncp39583-backend-1:3007"
+          - url: "http://retrieva-app-backend-1:3007"
