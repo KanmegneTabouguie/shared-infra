@@ -51,7 +51,7 @@ ls -lh "$WORK"/*.sql.gz "$WORK"/*.tar.gz
 
 # 3. restore Postgres into a throwaway container + verify
 echo "→ restoring Postgres into a throwaway container…"
-docker run -d --name restore-drill-pg -e POSTGRES_PASSWORD=drill -e POSTGRES_USER=postgres postgres:16 >/dev/null
+docker run -d --name restore-drill-pg -e POSTGRES_PASSWORD=drill -e POSTGRES_USER=postgres postgres:17 >/dev/null
 # the official image does initdb then RESTARTS pg → wait on a real SELECT (not just pg_isready)
 for i in $(seq 1 60); do docker exec restore-drill-pg psql -U postgres -tAc 'SELECT 1' >/dev/null 2>&1 && break; sleep 1; done
 gunzip -c "$WORK/postgres-all.sql.gz" | docker exec -i restore-drill-pg psql -U postgres -q >/dev/null 2>&1 || true
