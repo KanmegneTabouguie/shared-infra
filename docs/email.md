@@ -125,4 +125,17 @@ dig +short TXT resend._domainkey.kanmegne.com   # → DKIM present
    [Production (VPS)](production.md).
 4. Once mail is verified on `kanmegne.com`, retire `devandre.sbs` / `retrieva.online` (auto-renew off).
 
+## App outbound wiring (prod box — done 2026-12-11)
+
+Both prod apps send transactional mail through **Resend SMTP** (`smtp.resend.com:465` SSL, user `resend`,
+password `RESEND_SMTP_KEY`, from `EMAIL_FROM` = `noreply@kanmegne.com`). Verified end-to-end — each
+delivered a test to the owner's Gmail.
+
+| App | How it's wired | Reproduce |
+|---|---|---|
+| **Authentik** | `AUTHENTIK_EMAIL__*` env on the shared `authentik-env` anchor (`docker-compose.yml`) — read at container start | in git; recreate authentik (`make prod-up`) |
+| **Odoo** | an `ir.mail_server` record "Resend" + `mail.default.from` / `mail.catchall.domain` params (runtime DB config) | `docker exec shared-odoo odoo shell` → create `ir.mail_server` (host `smtp.resend.com`, port 465, ssl, user `resend`, pass `$RESEND_SMTP_KEY`, `from_filter=kanmegne.com`) |
+
+Test: Authentik → `django.core.mail.send_mail(...)` in `ak shell`; Odoo → `ir.mail_server.test_smtp_connection()` + a `mail.mail` send. An empty `RESEND_SMTP_KEY` (e.g. dev) just disables sending — no breakage.
+
 See [Services](services.md), [Secrets & Vaultwarden](secrets.md), and [Production (VPS)](production.md).
