@@ -48,4 +48,11 @@ _(filled as each step runs)_
   - **Traefik loaded dev `*.localhost` routes** → mounted `traefik/dynamic.prod` + command override to `/etc/traefik/dynamic-prod`.
   - **`authentik` + `litellm` DBs never created** (only `01-retrieva`/`02-n8n` init scripts existed) → created them on the box
     (additive) + added `03-authentik.sql` / `04-litellm.sql` for fresh boots. Authentik migrated + went healthy; `auth.kanmegne.com` → 200.
-- Next: ERPNext → Odoo swap, then step 6 (backups + observability).
+- 2026-12-11 — **ERPNext → Odoo swap + Odoo LIVE on prod**. Odoo (1 container, reuses shared Postgres,
+  role `odoo` CREATEDB) tested on the Mac dev stack (base+hr, 217 tables, odoo.localhost → 200) then
+  activated on the box: role created, `odoo` DB CLI-initialised (base,hr), service up (profile hr), healthy.
+  Exposed publicly at **`erp.kanmegne.com`** — Cloudflare Access owner-only (AUD `8180a2fb…`) + the
+  `access-jwt` forwardAuth at Traefik (forged header → 403). Hardened: web DB-manager disabled
+  (`list_db=False` → `/web/database/list` = AccessDenied), admin user pw = `ODOO_ADMIN_PASSWORD` secret
+  (no admin/admin). Terraform: +erp ingress/DNS/Access-app/policy. Verified: `erp.kanmegne.com` → 302 Access login.
+- Next: step 6 (backups 3-2-1 → R2 + observability); Odoo Authentik OAuth2/OIDC SSO (post-first-login TODO).
