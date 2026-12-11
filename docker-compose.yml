@@ -229,6 +229,16 @@ services:
       AUTHENTIK_DISABLE_STARTUP_ANALYTICS: "true"
       AUTHENTIK_BOOTSTRAP_EMAIL: ${AUTHENTIK_BOOTSTRAP_EMAIL:-akadmin@localhost}
       AUTHENTIK_BOOTSTRAP_PASSWORD: ${AUTHENTIK_BOOTSTRAP_PASSWORD}
+      # Outbound email via Resend SMTP (same mail capability as the rest of shared-infra).
+      # Empty RESEND_SMTP_KEY (e.g. dev) → Authentik just can't send; no breakage.
+      AUTHENTIK_EMAIL__HOST: ${RESEND_SMTP_HOST:-smtp.resend.com}
+      AUTHENTIK_EMAIL__PORT: "465"
+      AUTHENTIK_EMAIL__USERNAME: resend
+      AUTHENTIK_EMAIL__PASSWORD: ${RESEND_SMTP_KEY:-}
+      AUTHENTIK_EMAIL__USE_SSL: "true"
+      AUTHENTIK_EMAIL__USE_TLS: "false"
+      AUTHENTIK_EMAIL__TIMEOUT: "15"
+      AUTHENTIK_EMAIL__FROM: ${EMAIL_FROM:-noreply@kanmegne.com}
     volumes:
       - authentik_media:/media
       - authentik_templates:/templates
