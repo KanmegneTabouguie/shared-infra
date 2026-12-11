@@ -168,6 +168,14 @@ env.cr.commit()
 | `oauth_error=2` Access Denied | logged in as a user with no matricule, or id_token lacks `user_id` | log in as the matching user; `include_claims_in_id_token=True` + the mapping |
 | module install: *File not found data/…* | `.gitignore` `data/` dropped the vendored dir | the `!odoo/extra-addons/**/data/` exception |
 
+## Dev stack (Mac) — the split-horizon twist
+The Mac dev stack mirrors this (own Authentik instance at `authentik.localhost`, Odoo at
+`odoo.localhost`, plain http — no `https-proto` needed). One difference: on `localhost` the Odoo
+container can't resolve `authentik.localhost`, so the provider splits the endpoints —
+**browser** redirect via `authentik.localhost`, **back-channel** (token/jwks/userinfo) via the Docker
+service name `http://shared-authentik-server:9000/…`. This works because `auth_oidc` validates the
+id_token `aud` (=client_id) but **not** `iss`. Dev redirect URI: `http://odoo.localhost/auth_oauth/signin`.
+
 ## Verify (headless, before the browser test)
 ```bash
 # authorize URL must be response_type=code + https redirect_uri:
