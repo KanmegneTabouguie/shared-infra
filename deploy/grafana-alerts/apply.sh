@@ -87,4 +87,15 @@ rule si-boxdown "Prod box: no metrics (box/collector/OTLP down)" critical 5m \
   'count(system_memory_usage_bytes{deployment_environment="prod"})' \
   999999 "No host metrics from the prod box for 5m — box down, OTel collector down, or OTLP misrouted." Alerting
 
-echo "✅ applied: folder + email contact point + root policy + 3 rules (si-disk, si-mem, si-boxdown)"
+# 4. Redis memory near the 384 MB maxmemory cap (alert at 80% = 322 MB). redis receiver.
+rule si-redis "Prod Redis: memory > 80% of cap" warning 10m \
+  'redis_memory_used_bytes{deployment_environment="prod"}' \
+  322122547 "Redis memory > 80% of the 384 MB cap — eviction imminent (volatile-lru)." OK
+
+# 5. app liveness (httpcheck): a probed app (Odoo/Authentik/LiteLLM) returns no 2xx → it's down.
+#    When all are up the inner filter is empty → NoData → OK (box-down is covered by si-boxdown).
+rule si-app-down "Prod app down (no 2xx health)" critical 10m \
+  'count by (http_url)(httpcheck_status{http_status_class="2xx",deployment_environment="prod"} == 0)' \
+  0 "A prod app health probe returns no 2xx for 10m (see http_url) — the app is down/unhealthy." OK
+
+echo "✅ applied: folder + email contact point + root policy + 5 rules (disk, mem, boxdown, redis, app-down)"

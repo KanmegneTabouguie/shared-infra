@@ -95,6 +95,12 @@ Cloud's managed sender (no SMTP). Rules live as code in **`deploy/grafana-alerts
 | `si-disk` | any mountpoint > 80 % full, 5 m | critical | the classic disk-fill |
 | `si-mem` | real memory > 85 % (excl. cache/buffers), 10 m | warning | OOM early-warning |
 | `si-boxdown` | no host metrics for 5 m (NoData → Alerting) | critical | **dead-man's switch** — catches the box / OTel collector down, or OTLP misrouted (the bug that sent metrics to the wrong stack) |
+| `si-redis` | `redis_memory_used_bytes` > 80 % of the 384 MB cap, 10 m | warning | eviction imminent (redis OTel receiver) |
+| `si-app-down` | an app health probe returns no 2xx for 10 m (`http_url`) | critical | Odoo / Authentik / LiteLLM liveness (httpcheck OTel receiver) |
+
+Extra receivers feeding these (in `otel/config.prod.yaml`, low cardinality for the free tier): **`redis`**
+(`redis_*`) and **`httpcheck`** (`httpcheck_status{http_url,http_status_class}`). The box's OTel collector
+scrapes Redis + probes the apps, ships to Grafana Cloud like the hostmetrics.
 
 **Re-apply / add rules:**
 ```bash
@@ -110,6 +116,9 @@ fired → email arrived).
     only here the Prometheus+Alertmanager layer is **managed by Grafana Cloud** instead of running on the
     box. Chosen deliberately: the box ships metrics out (lean, no local monitoring stack to run/back up).
 
-**Not yet alerted (need extra receivers — follow-up):** Redis `used_memory`, LiteLLM spend, per-app
-health (Postgres/Odoo/Authentik), backup freshness. These aren't instrumented today (the collector has
-only `otlp` + `hostmetrics` receivers) — add a `redis`/`prometheus` receiver or app OTLP to light them up.
+**LiteLLM spend** has NO Grafana alert by design: the OSS image exposes no Prometheus `/metrics` (that
+callback is enterprise), so spend is tracked in **Langfuse** (real-time) and hard-stopped by LiteLLM's
+`max_budget` cap. Grafana only watches LiteLLM **liveness** (via `si-app-down`).
+
+**Still not alerted (follow-up):** Postgres-specific health (add the `postgresql` receiver + creds) and
+**backup freshness** (needs the backup job to emit a metric, e.g. push a timestamp via OTLP).
