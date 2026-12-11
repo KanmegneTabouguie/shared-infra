@@ -16,6 +16,9 @@ deploy/break-glass.env*
 
 # Données locales éventuelles
 data/
+# ...but vendored OCA addons must be tracked IN FULL (their data/ dirs ship module records)
+!odoo/extra-addons/**/data/
+!odoo/extra-addons/**/data/**
 .DS_Store
 
 # MkDocs build output (déployé par le workflow, jamais committé)
