@@ -69,8 +69,11 @@ services:
 
   # --- LLM gateway -----------------------------------------------------------
   litellm:
-    mem_limit: 768m
-    mem_reservation: 384m
+    # 768m (12 GB-Oracle tuning) OOM-killed the Prisma toolchain prep at startup (rss ~727m) → crash-loop
+    # (kernel: "Memory cgroup out of memory: Killed process … (litellm)"). Contabo has 24 GB headroom →
+    # match the base limit; litellm needs ~500m idle + a startup/request spike.
+    mem_limit: 1536m
+    mem_reservation: 512m
 
   # --- telemetry → Grafana Cloud (+ host metrics) ---------------------------
   # APPEND the prod config + hostfs mounts; REPLACE command to use the prod config.
