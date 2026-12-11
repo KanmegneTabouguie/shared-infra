@@ -91,3 +91,10 @@ _(filled as each step runs)_
   (`list_db=False` → `/web/database/list` = AccessDenied), admin user pw = `ODOO_ADMIN_PASSWORD` secret
   (no admin/admin). Terraform: +erp ingress/DNS/Access-app/policy. Verified: `erp.kanmegne.com` → 302 Access login.
 - Next: step 6 (backups 3-2-1 → R2 + observability); Odoo Authentik OAuth2/OIDC SSO (post-first-login TODO).
+- 2026-12-11 — **Phase 3 follow-up: +2 alerts + LiteLLM fix.** Added OTel `redis` + `httpcheck` receivers →
+  2 new Grafana alerts: **si-redis** (Redis mem > 80% of 384 MB cap) + **si-app-down** (Odoo/Authentik/LiteLLM
+  liveness). si-app-down immediately caught **LiteLLM crash-looping (330 restarts)** — root cause: the prod
+  overlay's `mem_limit: 768m` (12 GB-Oracle tuning) **OOM-killed the Prisma toolchain prep** at startup
+  (kernel memcg OOM, rss ~727m; `OOMKilled=false` because a child, not PID1, was killed). Fix: bumped prod
+  litellm to **1536m** (Contabo has 24 GB) → healthy in 60s, 131 Prisma tables created, `/health`=200,
+  si-app-down back to Normal. 5 alerts total, all green.
