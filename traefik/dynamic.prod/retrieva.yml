@@ -1,0 +1,25 @@
+# PROD route — Retrieva backend API (tenant #1). Reached publicly via the Cloudflare
+# Tunnel: cloudflared → traefik:80 → this router. The tunnel ingress + DNS for
+# api.retrieva.kanmegne.com already exist (terraform/cloudflare-tunnel.tf).
+#
+# NO `access-jwt` middleware here (unlike Odoo/erp): this is a pure SPA↔API consumed by
+# the Vercel-hosted frontend (https://retrieva.kanmegne.com). Access gates *human*
+# dashboards; a browser SPA + its API authenticate with the app's OWN JWT (login flow)
+# and are scoped by the backend's CORS allow-list (ALLOWED_ORIGINS = the Vercel origin).
+# Putting Cloudflare Access in front would break the SPA's XHR/fetch calls.
+#
+# https-proto is applied so the backend sees X-Forwarded-Proto=https (TLS terminates at
+# the Cloudflare edge; the tunnel speaks plain http to traefik:80) → secure cookies +
+# correct absolute URLs. The target is the backend container on shared-infra-net.
+http:
+  routers:
+    retrieva-api:
+      rule: "Host(`api.retrieva.kanmegne.com`)"
+      service: retrieva-api
+      entryPoints: [web]
+      middlewares: [https-proto]
+  services:
+    retrieva-api:
+      loadBalancer:
+        servers:
+          - url: "http://retrieva-backend:3007"

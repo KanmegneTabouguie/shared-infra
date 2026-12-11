@@ -53,9 +53,13 @@ services:
     mem_limit: 2g
     mem_reservation: 1g
 
-  # --- vector store: DROPPED on the 12 GB box (pgvector in Postgres instead) --
+  # --- vector store: RE-ENABLED on the 24 GB Contabo box (tenant #1 Retrieva uses it) ----
+  # The 12 GB Oracle design dropped Qdrant for pgvector; Contabo has headroom, and the
+  # Retrieva backend is wired to Qdrant (QDRANT_URL=http://qdrant:6333) → keep it on, no
+  # code change. Resolves by service name `qdrant` AND container_name `shared-qdrant`.
   qdrant:
-    profiles: ["off"]        # no prod target passes `--profile off` → never created
+    mem_limit: 3g
+    mem_reservation: 1g
 
   # --- cache / queue (bounded in prod) --------------------------------------
   redis:

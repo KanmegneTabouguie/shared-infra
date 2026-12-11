@@ -122,3 +122,18 @@ resource "cloudflare_record" "resend" {
   ttl      = 1 # 1 = auto
   proxied  = false
 }
+
+# --- Retrieva FRONTEND → Vercel -------------------------------------------------------
+# retrieva.kanmegne.com is served by Vercel (NOT the box / NOT the tunnel — see
+# deploy/PLAN.md "Hosting placement"). DNS-only (grey cloud): Vercel terminates TLS and
+# serves from its edge, so it must NOT be proxied through Cloudflare. The backend API
+# (api.retrieva.*) is the proxied tunnel record in cloudflare-tunnel.tf.
+# Add the custom domain in the Vercel project; Vercel will confirm this CNAME.
+resource "cloudflare_record" "retrieva_frontend_vercel" {
+  zone_id = data.cloudflare_zone.kanmegne.id
+  name    = "retrieva"
+  type    = "CNAME"
+  content = "cname.vercel-dns.com"
+  ttl     = 1 # 1 = auto
+  proxied = false
+}

@@ -44,6 +44,30 @@
       pushes to an OLD stack (`otlp eu-west-2`, instance ~1664xx) — but the data *does* land in kanmegnea
       (3252496) where the box actually ships; curiouspasta3392 (3746028) was a red herring. Alerts built on
       kanmegnea where the data is. Follow-up: Redis/LiteLLM/app-health/backup-freshness need extra receivers.
+- [ ] **7. Phase 5 — First tenant = Retrieva (split frontend/Vercel · backend+crew+worker/box)** — CODE AUTHORED,
+      live apply pending. Artifacts (this session):
+      - `retrieva-app/docker-compose.prod.yml` — backend + crew + worker, **ghcr images** (no build), prod env
+        (NODE_ENV=production, real JWT/ENCRYPTION_KEY, `ALLOWED_ORIGINS/FRONTEND_URL=https://retrieva.kanmegne.com`,
+        OTEL env=prod, Langfuse label=production). **No frontend** (→ Vercel). Container names `retrieva-{backend,crew,worker}`.
+      - `docker-compose.prod.yml` — **Qdrant RE-ENABLED** (was `profiles:[off]` from the 12 GB Oracle design; Contabo
+        has headroom, the backend is wired to Qdrant → no code change).
+      - `traefik/dynamic.prod/retrieva.yml` — file-provider router `api.retrieva.kanmegne.com` → `retrieva-backend:3007`,
+        **no `access-jwt`** (public SPA↔API, app JWT + CORS), `https-proto` on. (Tunnel ingress + DNS already exist.)
+      - `Makefile` — `retrieva-prod-{up,down,logs,ps}` (pull+up via `.env` + `.env.retrieva.tags`).
+      - CD: `retrieva-backend`/`retrieva-assessment-crew` `.github/workflows/deploy.yml` (build→deploy via **Cloudflare
+        Access SSH + service token** → pin tag + `make retrieva-prod-up`); crew `build.yml` fixed (org→retrieva-app,
+        dropped MINICLOUD_CA/Harbor/Kargo). Frontend `retrieva/.github/workflows/deploy-vercel.yml` (**Vercel CLI**,
+        prod on main + PR previews); old frontend Docker `build.yml` gated to manual.
+      - `terraform/cloudflare.tf` — `retrieva.kanmegne.com` CNAME → Vercel (DNS-only).
+      **Remaining LIVE steps (credentialed, do together):** (a) clone `retrieva-app` beside `~/shared-infra` on the box;
+      (b) `scripts/new-project-db.sh retrieva <strong-pass>` (+ `retrieva_ro`); (c) add `RETRIEVA_DB_PASSWORD`,
+      `RETRIEVA_JWT_ACCESS_SECRET`, `RETRIEVA_JWT_REFRESH_SECRET`, `RETRIEVA_ENCRYPTION_KEY` to `.env.prod.sops`
+      (re-encrypt Mac+box); (d) write first `.env.retrieva.tags` with current ghcr SHAs; (e) `make retrieva-prod-up`;
+      (f) `terraform apply` (Vercel CNAME) + create the Vercel project (root dir `frontend`, env `API_URL=
+      https://api.retrieva.kanmegne.com/api/v1`, `CHAT_ENABLED`, `BILLING_ENABLED`) + custom domain; (g) add a
+      **service-token `allow` policy** to the `admin_ssh` Access app so CI can SSH; set repo secrets
+      (`CF_ACCESS_CLIENT_ID/SECRET`, `BOX_SSH_PRIVATE_KEY`, `VERCEL_TOKEN/ORG_ID/PROJECT_ID`); (h) verify
+      `https://api.retrieva.kanmegne.com/health` + the Vercel frontend end-to-end.
 
 ## Run record
 _(filled as each step runs)_
