@@ -381,7 +381,12 @@ services:
   # SSO: Authentik via OAuth2/OIDC (Odoo `auth_oauth` core module) — wire after first boot (TODO).
   # ===========================================================================
   odoo:
-    image: odoo:${ODOO_TAG:-17}
+    # Custom image = stock odoo + OCA auth_oidc (SSO vs Authentik). Built locally (dev: Mac · prod: box).
+    build:
+      context: ./odoo
+      args:
+        ODOO_TAG: ${ODOO_TAG:-17}
+    image: shared-infra-odoo:${ODOO_TAG:-17}
     container_name: shared-odoo
     profiles: ["hr", "erp"]
     environment:
