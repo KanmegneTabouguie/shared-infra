@@ -87,6 +87,7 @@ nav:
   - Services: services.md
   - Workloads: workloads.md
   - Authentik App Registration: authentik-app-registration.md
+  - SSO Odoo ↔ Authentik: sso-odoo-authentik.md
   - Secrets & Vaultwarden: secrets.md
   - Content Safety & Evals: safety-evals.md
   - Observability & Cost: observability-cost.md
