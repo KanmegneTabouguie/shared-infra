@@ -37,7 +37,13 @@
       (14d retention). Mac `restore-drill.sh` proven end-to-end (pull → decrypt → restore → verify: 6 DBs,
       odoo res_users=5, authentik users=4). Runbook `docs/backups.md`. **Gotcha:** the R2 endpoint in secrets
       pointed at the WRONG account (`411398d1…`); the bucket is on `4d3a131c…` — corrected + Admin R2 token.
-- [ ] **6b. Observability (Phase 3)** — OTel → Grafana Cloud + alerts (next).
+- [x] **6b. Observability (Phase 3)** — DONE. OTel ships traces+metrics+logs+**hostmetrics** → Grafana Cloud
+      (stack **kanmegnea**, `deployment_environment=prod`). **Alerts** (Grafana-managed, email to owner) via
+      `deploy/grafana-alerts/apply.sh`: **si-disk** (>80%), **si-mem** (>85%), **si-boxdown** (dead-man's
+      switch). Verified end-to-end (self-test → email received). **Gotcha (again!):** the OTLP token in secrets
+      pushes to an OLD stack (`otlp eu-west-2`, instance ~1664xx) — but the data *does* land in kanmegnea
+      (3252496) where the box actually ships; curiouspasta3392 (3746028) was a red herring. Alerts built on
+      kanmegnea where the data is. Follow-up: Redis/LiteLLM/app-health/backup-freshness need extra receivers.
 
 ## Run record
 _(filled as each step runs)_

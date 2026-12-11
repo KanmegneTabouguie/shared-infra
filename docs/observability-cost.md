@@ -81,3 +81,35 @@ PTU), ideally on Azure Education credit ($100 = a natural cap).
 !!! tip "The golden cost rule"
     The only line item that can run away is **model tokens** → the **LiteLLM `max_budget`** is the brake.
     Everything else is either always-free (not deployed) or a watched free tier.
+
+## Alerting (Grafana Cloud — done 2026-12-11, Phase 3)
+
+Metrics flow **box → OTel collector (hostmetrics receiver) → Grafana Cloud** (stack **`kanmegnea`**, Mimir
+datasource `grafanacloud-prom`), labelled `deployment_environment="prod"` (the box) / `"local"` (Mac dev).
+Alerting is **Grafana-managed** (Grafana Cloud's hosted Alertmanager — same mechanics as a self-hosted
+Prometheus+Alertmanager, just managed; see the note below). Delivery = **email** to the owner via Grafana
+Cloud's managed sender (no SMTP). Rules live as code in **`deploy/grafana-alerts/apply.sh`** (idempotent).
+
+| Rule (uid) | Condition | Sev | Why |
+|---|---|---|---|
+| `si-disk` | any mountpoint > 80 % full, 5 m | critical | the classic disk-fill |
+| `si-mem` | real memory > 85 % (excl. cache/buffers), 10 m | warning | OOM early-warning |
+| `si-boxdown` | no host metrics for 5 m (NoData → Alerting) | critical | **dead-man's switch** — catches the box / OTel collector down, or OTLP misrouted (the bug that sent metrics to the wrong stack) |
+
+**Re-apply / add rules:**
+```bash
+GRAFANA_URL=https://kanmegnea.grafana.net GRAFANA_TOKEN=<grafana SA admin token> \
+  bash deploy/grafana-alerts/apply.sh
+```
+The token is a **Grafana service-account (Admin) token** on that instance (NOT the OTLP push token) —
+keep it in your password manager / a gitignored file, pass via env. Verified end-to-end (a self-test rule
+fired → email arrived).
+
+!!! note "Grafana Cloud alerting *is* an Alertmanager"
+    This is the same 3-layer chain as the minicloud k3s cluster (Prometheus rules → Alertmanager → email) —
+    only here the Prometheus+Alertmanager layer is **managed by Grafana Cloud** instead of running on the
+    box. Chosen deliberately: the box ships metrics out (lean, no local monitoring stack to run/back up).
+
+**Not yet alerted (need extra receivers — follow-up):** Redis `used_memory`, LiteLLM spend, per-app
+health (Postgres/Odoo/Authentik), backup freshness. These aren't instrumented today (the collector has
+only `otlp` + `hostmetrics` receivers) — add a `redis`/`prometheus` receiver or app OTLP to light them up.
