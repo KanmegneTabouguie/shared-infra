@@ -1,0 +1,15 @@
+# Route Odoo (opt-in `hr`/`erp` profile) — file provider, like authentik.yml / retrieva.yml.
+# Only resolves when `make hr-up` is running (the odoo container exists).
+# Traefik joins the Odoo container by its DNS name on the shared-infra-net network.
+#   http://odoo.localhost  ->  Odoo (port 8069)
+http:
+  routers:
+    odoo:
+      rule: "Host(`odoo.localhost`)"
+      service: odoo
+      entryPoints: [web]
+  services:
+    odoo:
+      loadBalancer:
+        servers:
+          - url: "http://shared-odoo:8069"

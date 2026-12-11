@@ -25,7 +25,7 @@ shared-infra/ (compose dédié, réseau externe « shared-infra-net »)
 ├── vaultwarden      :8200                                coffre secrets (SQLite, autonome)
 ├── indra            :8090  (opt-in «ingest»)            OCR / parse (PDF/scan → Markdown)
 ├── cloudflared      (opt-in «tunnel», Access)           → traefik:80
-└── erpnext          :8080  (opt-in «hr», MariaDB)       source RH émettant des événements JML → NATS
+└── odoo             :8069  (opt-in «hr», réutilise PG)  source RH émettant des événements JML → NATS
 
 CLOUD-FREE (EU, creds dans .env) :
   Azure + Anthropic (modèles) · Grafana Cloud (app) · Langfuse Cloud (LLM)
@@ -50,8 +50,9 @@ cloudflared ≈ tunnel · LiteLLM ≈ passerelle IA · OTel ≈ couche télémé
 
 - **Authentik** réutilise Postgres (DB `authentik`) + Redis (DB logique `1`) — pas de datastore en plus.
 - **n8n** réutilise Postgres (DB `n8n`).
-- **ERPNext** est MariaDB-first (son propre `mariadb-erpnext`) + réutilise Redis (DB `2`/`3`) ; il émet
-  les événements RH Joiner/Mover/Leaver sur **NATS** (`HR_LIFECYCLE`, sujet `hr.lifecycle.>`).
+- **Odoo** réutilise Postgres (rôle `odoo` avec CREATEDB ; Odoo crée/gère sa propre base `odoo`) — pas de
+  datastore dédié, contrairement à l'ERPNext qu'il remplace. Il émet les événements RH Joiner/Mover/Leaver
+  sur **NATS** (`HR_LIFECYCLE`, sujet `hr.lifecycle.>`).
 - **Vaultwarden** est délibérément **autonome** (SQLite dans son propre volume, pas de dépendance
   Postgres, toute la config via les défauts compose) — voir [Secrets & Vaultwarden](secrets.md) pour
   pourquoi.

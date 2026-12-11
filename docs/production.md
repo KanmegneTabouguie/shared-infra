@@ -49,10 +49,10 @@ Always-on core + SSO + automation (the `prod` scope), re-sized for the 12 GB box
 
 Steady state ≈ 5 GB of 12 GB → ~6–7 GB left for tenants. **Opt-in / dropped on this box:** **Qdrant is
 dropped** (vectors use pgvector); **NATS is opt-in** (HR-demo bus only); `safety` (Presidio PII DLP),
-`ingest` (Indra OCR), `hr` (ERPNext) stay off by default.
+`ingest` (Indra OCR), `hr` (Odoo) stay off by default.
 
 !!! note "Not on the prod box"
-    **Vaultwarden** (break-glass must live off-box), **Qdrant** (pgvector instead), **NATS/ERPNext/Indra/
+    **Vaultwarden** (break-glass must live off-box), **Qdrant** (pgvector instead), **NATS/Odoo/Indra/
     Presidio** always-on (opt-in), and the `evals/` + `examples/` tooling (dev/CI only, not runtime).
 
 ## Topology

@@ -17,7 +17,7 @@ stack splits capabilities by **how often and how heavily they're used**:
 - **Local containers** — latency-sensitive, hit on every request: **Traefik** (reverse proxy, routing by
   hostname), **Postgres 17** (native-arm64, PostGIS + pgvector), **Qdrant**, **Redis**, **LiteLLM** (one
   LLM gateway), **OTel Collector**, **Authentik** (SSO), **NATS** (event bus), **n8n** (automation),
-  **Vaultwarden** (secret vault), plus opt-in **Indra** (OCR) / **ERPNext** (HR) / **cloudflared**.
+  **Vaultwarden** (secret vault), plus opt-in **Indra** (OCR) / **Odoo** (HR) / **cloudflared**.
 - **Cloud-free EU** — heavy or occasional, **zero local RAM**: models (Azure + Anthropic), telemetry
   stores (Grafana Cloud + Langfuse Cloud), transactional email (Resend), object storage (Cloudflare R2).
 
@@ -49,5 +49,5 @@ capability reference, and **[Secrets & Vaultwarden](secrets.md)** for the SOPS e
 
 | Layer | Where | Services |
 |---|---|---|
-| **Lightweight local containers** | `shared-infra` (Docker) | Traefik · Postgres · Qdrant · Redis · LiteLLM · OTel Collector · Authentik · NATS · n8n · Vaultwarden · (Indra / ERPNext / cloudflared opt-in) |
+| **Lightweight local containers** | `shared-infra` (Docker) | Traefik · Postgres · Qdrant · Redis · LiteLLM · OTel Collector · Authentik · NATS · n8n · Vaultwarden · (Indra / Odoo / cloudflared opt-in) |
 | **Cloud-free (shared creds)** | hosted EU, 0 local RAM | Azure + Anthropic (models) · Grafana Cloud (app telemetry) · Langfuse Cloud (LLM) · Resend (email) · Cloudflare R2 (object storage) |

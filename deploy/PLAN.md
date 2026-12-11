@@ -85,7 +85,7 @@ clarifications below).
   `DOCKER-USER` (v4 **and** v6).
 - Traefik is HTTP-only today (file provider, `*.localhost`). Secrets are SOPS+age (`.env.sops` committed,
   `.env` gitignored, key `~/.config/sops/age/keys.txt`). `scripts/new-project-db.sh` makes a per-project
-  DB+role. Profiles: `tunnel` (cloudflared), `ingest` (indra OCR), `hr` (ERPNext), **`safety` (Presidio)**.
+  DB+role. Profiles: `tunnel` (cloudflared), `ingest` (indra OCR), `hr` (Odoo), **`safety` (Presidio)**.
 - **New components (re-scanned 2026-12-05):** **Presidio** analyzer/anonymizer (`safety` profile, CPU-only
   PII DLP, consumed by apps at `presidio-analyzer:3000`/`anonymizer:3000`). It is **NOT** a LiteLLM
   server-side guardrail — `litellm/config.yaml` has no guardrail hook — so **LiteLLM runs without it**; the
@@ -271,7 +271,7 @@ keeps TF+Ansible from becoming sprawl on a single VPS: **nothing does another la
 **`mem_limit` baseline (24 GB, steady ~7–9 GB):** postgres `2g` · qdrant `3g` · redis `768m`
 (maxmemory ~640m) · litellm `768m` · otel `512m` · nats `512m` · authentik-server `1g` ·
 authentik-worker `1g` · n8n `1g` · traefik `256m` · cloudflared `128m`. Opt-in profiles when enabled:
-`safety` (presidio-analyzer `1.5g` + presidio-anonymizer `512m`) · `ingest` (indra `2g`) · `hr` (ERPNext `~4g`). All off by default — well within 24 GB even with `safety` on.
+`safety` (presidio-analyzer `1.5g` + presidio-anonymizer `512m`) · `ingest` (indra `2g`) · `hr` (Odoo `~1g`, reuses shared Postgres — superseded ERPNext on 2026-12-11). All off by default — well within 24 GB even with `safety` on.
 
 ## Build runbook (phased)
 
@@ -409,7 +409,7 @@ here** (hosting-placement rule) — so the box mostly holds backends/workers, wh
     LiteLLM ~80%-spend** alerts all fire in a test.
 
 ## Out of scope / deferred
-Multi-arch CI; Vaultwarden on-box; **ERPNext (`hr`), Indra (`ingest`), Presidio (`safety`) all stay
+Multi-arch CI; Vaultwarden on-box; **Odoo (`hr`), Indra (`ingest`), Presidio (`safety`) all stay
 opt-in profiles, off by default** — enable `safety` in prod only when a prod app uses the DLP guardrail;
 `evals/` + `examples/` are dev/CI tooling (not prod runtime; `make eval` may run in CI); a deploy UI
 (Dokploy/Komodo); **fail2ban dropped** (near-useless with zero public ports + Tailscale);

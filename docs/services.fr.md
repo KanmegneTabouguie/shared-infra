@@ -15,7 +15,7 @@
 | **n8n** | `5678` | `http://n8n.localhost` · `http://localhost:5678` | Automatisation de workflows. Réutilise PG (DB `n8n`). |
 | **Vaultwarden** | `8200` | `http://vault-pw.localhost` · `http://localhost:8200` | Coffre secrets ; store break-glass de la clé age. |
 | **Indra** *(opt-in `ingest`)* | `8090` | `http://localhost:8090` · `/healthz` · `/convert` | OCR / parse (PDF/scan/images → Markdown). |
-| **ERPNext** *(opt-in `hr`)* | `8080` | `http://erpnext.localhost` · `http://localhost:8080` | Source RH de référence ; émet des événements JML → NATS. |
+| **Odoo** *(opt-in `hr`)* | `8069` | `http://odoo.localhost` · `http://localhost:8069` | Source RH de référence ; réutilise PG (rôle `odoo`, base `odoo` dédiée). Émet des événements JML → NATS. |
 | **cloudflared** *(opt-in `tunnel`)* | — | tunnel sortant | Exposition publique via Cloudflare Tunnel + Access. |
 | **Presidio analyzer** *(opt-in `safety`)* | `5001` | `presidio-analyzer:3000/analyze` | Détection PII (content-safety / DLP). |
 | **Presidio anonymizer** *(opt-in `safety`)* | `5002` | `presidio-anonymizer:3000/anonymize` | Redaction / masquage PII. |

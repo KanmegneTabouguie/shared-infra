@@ -35,7 +35,7 @@ Vaultwarden — puis affiche la table des ports.
 | `make down` | Arrête **tous** les profils (tunnel + ingest + hr compris). |
 | `make tunnel-up` | Ajoute cloudflared (exposition externe, opt-in). |
 | `make ingest-up` | Ajoute Indra OCR (lourd, opt-in). |
-| `make hr-up` | Ajoute le stack RH ERPNext (MariaDB + ~8 conteneurs, opt-in, lourd). |
+| `make hr-up` | Ajoute l'app RH Odoo (un conteneur, réutilise le Postgres partagé, opt-in). |
 | `make ps` / `make logs` | État des conteneurs / suivi des logs. |
 | `make secrets-decrypt` | `.env.sops` → `.env` (auto-exécuté par `infra-up` si `.env` absent). |
 | `make secrets-encrypt` | `.env` → `.env.sops` (à lancer après modification des secrets). |
@@ -46,7 +46,7 @@ Vaultwarden — puis affiche la table des ports.
 Les services lourds ou occasionnels sont derrière des **profils** Compose pour que le `make infra-up` par
 défaut reste léger :
 
-- **`hr`** → ERPNext (la source RH de référence émettant des événements JML sur NATS). `make hr-up`.
+- **`hr`** → Odoo (la source RH de référence émettant des événements JML sur NATS). `make hr-up`.
 - **`ingest`** → proxy OCR Indra (PDF/scan → Markdown). `make ingest-up`.
 - **`tunnel`** → cloudflared (exposition publique via Cloudflare Tunnel + Access). `make tunnel-up`.
 

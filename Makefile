@@ -58,14 +58,15 @@ guardrail-demo: ## Démo garde-fou LLM (Presidio redact → LiteLLM → Presidio
 	  -v "$(PWD)/examples/llm-guardrail:/app:ro" -w /app python:3.12-slim \
 	  python guardrail.py $(TEXT)
 
-hr-up: net ## Ajoute ERPNext (source RH JML, opt-in — LOURD : MariaDB + ~8 conteneurs)
+hr-up: net ## Ajoute Odoo (source RH JML, opt-in — 1 conteneur, réutilise le Postgres partagé)
 	@test -f .env || { echo "❌ .env manquant — cp .env.example .env puis remplis-le"; exit 1; }
 	$(COMPOSE) --profile hr up -d
-	@echo "✅ ERPNext (profil hr) → http://erpnext.localhost (ou :8080) · login Administrator / \$$ERPNEXT_ADMIN_PASSWORD"
-	@echo "   ⏳ 1er démarrage = plusieurs minutes (create-site). Suivi : docker logs -f shared-erpnext-create-site"
+	@echo "✅ Odoo (profil hr) → http://odoo.localhost (ou :8069)"
+	@echo "   ⏳ 1er démarrage : le gestionnaire crée la base 'odoo' (mot de passe maître = \$$ODOO_ADMIN_PASSWORD)."
+	@echo "   Suivi : docker logs -f shared-odoo"
 
-hr-down: ## Arrête ERPNext (garde MariaDB + volumes/données)
-	$(COMPOSE) --profile hr stop mariadb-erpnext erpnext-backend erpnext-frontend erpnext-websocket erpnext-scheduler erpnext-queue-short erpnext-queue-long
+hr-down: ## Arrête Odoo (garde le volume/données odoo_data + la base Postgres)
+	$(COMPOSE) --profile hr stop odoo
 
 down: ## Arrête shared-infra (tous profils)
 	$(COMPOSE) --profile tunnel --profile ingest --profile hr --profile safety down

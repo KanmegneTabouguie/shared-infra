@@ -50,11 +50,11 @@ Cœur always-on + SSO + automatisation (le périmètre `prod`), redimensionné p
 
 Régime permanent ≈ 5 Go sur 12 Go → ~6–7 Go restants pour les tenants. **Opt-in / retiré sur cette box :**
 **Qdrant retiré** (les vecteurs utilisent pgvector) ; **NATS en opt-in** (bus de la démo RH uniquement) ;
-`safety` (DLP PII Presidio), `ingest` (OCR Indra), `hr` (ERPNext) restent off par défaut.
+`safety` (DLP PII Presidio), `ingest` (OCR Indra), `hr` (Odoo) restent off par défaut.
 
 !!! note "Pas sur le serveur de prod"
     **Vaultwarden** (le break-glass doit vivre hors-serveur), **Qdrant** (pgvector à la place),
-    **NATS/ERPNext/Indra/Presidio** en always-on (opt-in), et l'outillage `evals/` + `examples/` (dev/CI
+    **NATS/Odoo/Indra/Presidio** en always-on (opt-in), et l'outillage `evals/` + `examples/` (dev/CI
     uniquement, pas du runtime).
 
 ## Topologie

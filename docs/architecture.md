@@ -25,7 +25,7 @@ shared-infra/ (dedicated compose, external network « shared-infra-net »)
 ├── vaultwarden      :8200                                secret vault (SQLite, self-contained)
 ├── indra            :8090  (opt-in «ingest»)            OCR / parse (PDF/scan → Markdown)
 ├── cloudflared      (opt-in «tunnel», Access)           → traefik:80
-└── erpnext          :8080  (opt-in «hr», MariaDB)       HR source emitting JML events → NATS
+└── odoo             :8069  (opt-in «hr», reuses PG)     HR source emitting JML events → NATS
 
 CLOUD-FREE (EU, creds in .env):
   Azure + Anthropic (models) · Grafana Cloud (app) · Langfuse Cloud (LLM)
@@ -50,8 +50,9 @@ cloudflared ≈ tunnel · LiteLLM ≈ AI gateway · OTel ≈ telemetry layer · 
 
 - **Authentik** reuses Postgres (DB `authentik`) + Redis (logical DB `1`) — no extra datastore.
 - **n8n** reuses Postgres (DB `n8n`).
-- **ERPNext** is MariaDB-first (its own `mariadb-erpnext`) + reuses Redis (DBs `2`/`3`); it emits HR
-  Joiner/Mover/Leaver events onto **NATS** (`HR_LIFECYCLE`, subject `hr.lifecycle.>`).
+- **Odoo** reuses Postgres (role `odoo` with CREATEDB; Odoo creates/manages its own `odoo` database) — no
+  dedicated datastore, unlike the ERPNext it replaced. It emits HR Joiner/Mover/Leaver events onto **NATS**
+  (`HR_LIFECYCLE`, subject `hr.lifecycle.>`).
 - **Vaultwarden** is deliberately **self-contained** (SQLite in its own volume, no Postgres dependency, all
   config via compose defaults) — see [Secrets & Vaultwarden](secrets.md) for why.
 - **Traefik** uses the **file provider** (`traefik/dynamic/*.yml`), not the Docker provider — Docker
