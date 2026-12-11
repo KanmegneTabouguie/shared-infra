@@ -1,0 +1,127 @@
+# =============================================================================
+# shared-infra — PROD overlay (Oracle Cloud Always-Free Ampere A1, arm64, ~2 OCPU / 12 GB).
+# Applied ON TOP of docker-compose.yml:
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml --profile tunnel up -d
+# (wrapped by `make prod-up`). The Mac `dev` stack NEVER loads this file.
+# See deploy/PLAN.md (incl. the 2026-12-08 Oracle pivot) + docs/production.md.
+#
+# NOTE ON COMPOSE MERGE: this file is written WITHOUT the `!override`/`!reset` tags on
+# purpose — the repo's YAML-validation hook rejects them (they're valid Compose but not
+# generic YAML). So list fields (ports, volumes) are MERGED (appended), and we avoid needing
+# to remove a base entry:
+#   - otel: APPEND the prod config + /hostfs mounts, and REPLACE `command` (a scalar-ish field
+#     Compose replaces, not merges) to point at the prod config. The base config.yaml mount
+#     stays mounted but unused — harmless.
+#   - traefik: base ports (80/443/8081) stay published on 0.0.0.0, but the `DOCKER-USER`
+#     firewall drops all NEW inbound on the public NIC (so public can't reach them) and public
+#     app routers sit behind the access-verifier forward-auth (403 without a valid Access JWT).
+#     This is the documented deviation from PLAN fix-D ("ports: !override [443:443]"): the SAME
+#     security posture (tunnel-only public path + JWT-gated routers) via firewall+forwardauth
+#     instead of host-port removal. Revisit if/when the YAML hook learns Compose tags.
+#   - env: on the BOX, `.env` IS the prod env (decrypted from .env.prod.sops by
+#     `make prod-secrets-decrypt`), so base `env_file: [.env]` already loads prod values —
+#     no env_file override needed. (dev keeps its own `.env` on the Mac.)
+#
+# 12 GB budget (lean): Postgres (PostGIS+pgvector) on box; Qdrant DROPPED (use pgvector);
+# NATS opt-in (HR demo only). Steady ~5 GB.
+# =============================================================================
+
+services:
+  # --- reverse proxy ---------------------------------------------------------
+  traefik:
+    mem_limit: 192m
+    mem_reservation: 96m
+
+  # --- relational + vector + geo (CUSTOM arm64 image: PostGIS + pgvector) ----
+  # The shared DB: Authentik / n8n / LiteLLM / every tenant live here (1 DB + role each).
+  # pgvector replaces Qdrant on this 12 GB box.
+  postgres:
+    # Contabo = amd64 → build the custom PostGIS+pgvector image ON the box (base `build: ./postgres`).
+    # (No ghcr pin: the images were never pushed, and the box builds amd64 locally.)
+    mem_limit: 2g
+    mem_reservation: 1g
+
+  # --- vector store: DROPPED on the 12 GB box (pgvector in Postgres instead) --
+  qdrant:
+    profiles: ["off"]        # no prod target passes `--profile off` → never created
+
+  # --- cache / queue (bounded in prod) --------------------------------------
+  redis:
+    command: ["redis-server", "--maxmemory", "384mb", "--maxmemory-policy", "volatile-lru"]
+    mem_limit: 512m
+    mem_reservation: 128m
+
+  # --- LLM gateway -----------------------------------------------------------
+  litellm:
+    mem_limit: 768m
+    mem_reservation: 384m
+
+  # --- telemetry → Grafana Cloud (+ host metrics) ---------------------------
+  # APPEND the prod config + hostfs mounts; REPLACE command to use the prod config.
+  otel-collector:
+    command: ["--config", "/etc/otelcol/config.prod.yaml"]
+    volumes:
+      - ./otel/config.prod.yaml:/etc/otelcol/config.prod.yaml:ro
+      - /:/hostfs:ro,rslave          # hostmetrics scrapers read the host via root_path=/hostfs
+    mem_limit: 384m
+    mem_reservation: 192m
+
+  # --- event bus: opt-in on the lean box (HR demo only) ----------------------
+  nats:
+    profiles: ["off"]        # enable only when a prod app needs the HR_LIFECYCLE bus
+
+  # --- identity / SSO --------------------------------------------------------
+  authentik-server:
+    mem_limit: 1g
+    mem_reservation: 512m
+
+  authentik-worker:
+    mem_limit: 768m
+    mem_reservation: 256m
+
+  # --- workflow automation ---------------------------------------------------
+  n8n:
+    mem_limit: 768m
+    mem_reservation: 256m
+
+  # --- public ingress: outbound tunnel → traefik:80 (Docker net only) --------
+  cloudflared:
+    # stays in the `tunnel` profile (base) → started by `make prod-up` (--profile tunnel).
+    # host-gateway lets the tunnel reach the HOST sshd for the Access-gated `ssh.int.*` admin route
+    # (Postgres `db.int.*` is reached by service name on the Docker network, no extra_hosts needed).
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    mem_limit: 96m
+    mem_reservation: 48m
+
+  # --- indra OCR (opt-in `ingest`): built on the box from ./indra (amd64), no override needed --------
+
+  # ===========================================================================
+  # access-verifier (PROD-ONLY, defined only here) — Traefik forwardAuth target.
+  # Public routers in traefik/dynamic.prod/ send each request here; it validates the
+  # `Cf-Access-Jwt-Assertion` header (RS256 signature against the team JWKS + per-app
+  # `aud` + exp/iss) and returns 200 (allow) or 403 (deny). Closes the internal-bypass
+  # hole: a forged header reaching traefik over the Docker network is rejected (fix C).
+  # Authentik is NOT behind this (it sits in FRONT of Access — #8).
+  # ===========================================================================
+  access-verifier:
+    build: ./access-verifier   # built on the box (amd64) from access-verifier/Dockerfile
+    container_name: shared-access-verifier
+    environment:
+      # https://<your-team>.cloudflareaccess.com — the Access team domain (JWKS source).
+      - ACCESS_TEAM_DOMAIN=${ACCESS_TEAM_DOMAIN:-}
+      # Comma-separated list of allowed application AUD tags (one per Access app).
+      - ACCESS_AUD_TAGS=${ACCESS_AUD_TAGS:-}
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8080/healthz').status==200 else 1)\" || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    mem_limit: 128m
+    mem_reservation: 48m
+    logging:
+      driver: "json-file"
+      options: { max-size: "10m", max-file: "3" }
+    networks: [shared-infra-net]
+    restart: unless-stopped

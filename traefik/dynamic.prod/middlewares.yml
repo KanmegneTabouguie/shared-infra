@@ -1,0 +1,33 @@
+# PROD middlewares. The `access-jwt` forwardAuth is the defense-in-depth that makes Cloudflare
+# Access un-bypassable INSIDE the Docker network (PLAN fix C): every public app router (except
+# Authentik) must list it, so a request that reaches traefik:80 with a FORGED
+# `Cf-Access-Jwt-Assertion` header is rejected 403 by the verifier (RS256 signature against the
+# team JWKS + per-app `aud` + exp/iss) — a present header is not enough.
+http:
+  middlewares:
+    access-jwt:
+      forwardAuth:
+        address: "http://access-verifier:8080/verify"
+        # Do NOT trust auth-related headers the client sent; the verifier reads the request's
+        # own Cf-Access-Jwt-Assertion / CF_Authorization cookie and decides.
+        trustForwardHeader: false
+
+# ---------------------------------------------------------------------------
+# TENANT API TEMPLATE (copy to <tenant>.yml when onboarding a backend — Phase 5).
+# A public backend API served via the tunnel at api.<tenant>.kanmegne.com, gated by Access
+# (humans) via the forwardAuth below, OR left to the app's own JWT if it's a pure SPA↔API
+# (then drop the middleware and rely on app auth + CORS). Example (commented):
+#
+# http:
+#   routers:
+#     retrieva-api:
+#       rule: "Host(`api.retrieva.kanmegne.com`)"
+#       service: retrieva-api
+#       entryPoints: [web]
+#       middlewares: [access-jwt]          # remove for app-JWT-only SPA↔API (keep CORS tight)
+#   services:
+#     retrieva-api:
+#       loadBalancer:
+#         servers:
+#           - url: "http://retrieva-app-backend-1:3007"
+# ---------------------------------------------------------------------------

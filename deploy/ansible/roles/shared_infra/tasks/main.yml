@@ -1,0 +1,104 @@
+---
+# Everything here runs as the deploy user (owns the repo + the box age key; is in the docker group).
+- name: Clone / update shared-infra
+  become_user: "{{ ansible_user }}"
+  ansible.builtin.git:
+    repo: "{{ shared_infra_repo }}"
+    dest: "{{ shared_infra_dir }}"
+    version: "{{ shared_infra_version }}"
+    update: true
+
+- name: Ensure the SOPS age dir
+  become_user: "{{ ansible_user }}"
+  ansible.builtin.file:
+    path: "/home/{{ ansible_user }}/.config/sops/age"
+    state: directory
+    mode: "0700"
+
+# The box generates its OWN age key (PLAN #4). Its PUBLIC half is added to .sops.yaml on the Mac,
+# .env.prod.sops re-encrypted to it, pushed — then the box can decrypt. The private half never leaves.
+- name: Generate the box age key if absent
+  become_user: "{{ ansible_user }}"
+  ansible.builtin.command: "age-keygen -o /home/{{ ansible_user }}/.config/sops/age/keys.txt"
+  args:
+    creates: "/home/{{ ansible_user }}/.config/sops/age/keys.txt"
+
+- name: Read the box age PUBLIC key
+  become_user: "{{ ansible_user }}"
+  ansible.builtin.command: "age-keygen -y /home/{{ ansible_user }}/.config/sops/age/keys.txt"
+  register: box_age_pub
+  changed_when: false
+
+- name: ACTION NEEDED (first run) — register the box age public key
+  ansible.builtin.debug:
+    msg: >-
+      Box age PUBLIC key = {{ box_age_pub.stdout }} —
+      add it as the 2nd recipient in .sops.yaml on the Mac, run `sops updatekeys .env.prod.sops`,
+      commit + push, then re-run this playbook with `--tags deploy`.
+
+- name: Decrypt prod secrets → .env (no-op until .env.prod.sops is encrypted to the box key)
+  become_user: "{{ ansible_user }}"
+  ansible.builtin.command:
+    cmd: make prod-secrets-decrypt
+    chdir: "{{ shared_infra_dir }}"
+  environment:
+    HOME: "/home/{{ ansible_user }}"
+  changed_when: false
+  failed_when: false
+
+- name: Is .env present yet?
+  become_user: "{{ ansible_user }}"
+  ansible.builtin.stat:
+    path: "{{ shared_infra_dir }}/.env"
+  register: envfile
+
+- name: Bring up the prod stack (make prod-up)
+  become_user: "{{ ansible_user }}"
+  ansible.builtin.command:
+    cmd: make prod-up
+    chdir: "{{ shared_infra_dir }}"
+  environment:
+    HOME: "/home/{{ ansible_user }}"
+  when: envfile.stat.exists
+  changed_when: true
+
+- name: Skipped bring-up — .env not present yet (do the age-key dance above, then re-run --tags deploy)
+  ansible.builtin.debug:
+    msg: "No .env yet → stack not started. Register the box age key, encrypt .env.prod.sops, push, re-run."
+  when: not envfile.stat.exists
+
+# Weekly reclaim of old pulled image tags (PLAN #10 — the box pulls, barely builds).
+- name: docker-image-prune service
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/docker-image-prune.service
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      [Unit]
+      Description=Prune unused Docker images
+      [Service]
+      Type=oneshot
+      ExecStart=/usr/bin/docker image prune -af --filter "until=168h"
+
+- name: docker-image-prune weekly timer
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/docker-image-prune.timer
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      [Unit]
+      Description=Weekly Docker image prune
+      [Timer]
+      OnCalendar=weekly
+      Persistent=true
+      [Install]
+      WantedBy=timers.target
+
+- name: Enable the image-prune timer
+  ansible.builtin.systemd:
+    name: docker-image-prune.timer
+    enabled: true
+    state: started
+    daemon_reload: true

@@ -1,0 +1,150 @@
+# =============================================================================
+# Cloudflare Tunnel + Access — the ONLY connectivity provider (Tailscale dropped 2026-12-10).
+# cloudflared (on the box) dials OUT to this tunnel → 0 inbound ports in steady state. It serves:
+#   - PUBLIC apps  : auth.* / api.retrieva.*  → http://traefik:80   (Authentik is NOT Access-gated)
+#   - ADMIN (private, Access-gated SSO)       : ssh.int.* → host sshd ; db.int.* → Postgres TCP (DBeaver)
+# The email block lives in cloudflare.tf; this file is the box's ingress + admin edges.
+#
+# DBeaver → prod Postgres (replaces the old Tailscale direct connection):
+#   cloudflared access tcp --hostname db.int.kanmegne.com --url 127.0.0.1:5433
+#   → DBeaver connects to 127.0.0.1:5433 (role <proj>_ro), Access-gated (SSO), 0 public port.
+# SSH:
+#   ssh -o ProxyCommand="cloudflared access ssh --hostname ssh.int.kanmegne.com" ubuntu@ssh.int.kanmegne.com
+# =============================================================================
+
+resource "cloudflare_zero_trust_tunnel_cloudflared" "box" {
+  account_id = var.cloudflare_account_id
+  name       = "shared-infra-prod"
+  secret     = var.tunnel_secret
+  config_src = "cloudflare" # remotely-managed config (below)
+}
+
+resource "cloudflare_zero_trust_tunnel_cloudflared_config" "box" {
+  account_id = var.cloudflare_account_id
+  tunnel_id  = cloudflare_zero_trust_tunnel_cloudflared.box.id
+
+  config {
+    # --- public apps (cloudflared reaches Traefik by service name on the Docker network) ---
+    ingress_rule {
+      hostname = "auth.${var.email_domain}"
+      service  = "http://traefik:80"
+    }
+    ingress_rule {
+      hostname = "api.retrieva.${var.email_domain}"
+      service  = "http://traefik:80"
+    }
+    # --- admin: DBeaver → Postgres over the Docker network (Access-gated) ---
+    ingress_rule {
+      hostname = "db.int.${var.email_domain}"
+      service  = "tcp://postgres:5432"
+    }
+    # --- admin: SSH to the HOST (cloudflared container reaches it via host-gateway — see the
+    #     extra_hosts on cloudflared in docker-compose.prod.yml) ---
+    ingress_rule {
+      hostname = "ssh.int.${var.email_domain}"
+      service  = "ssh://host.docker.internal:22"
+    }
+    # catch-all (required last rule)
+    ingress_rule {
+      service = "http_status:404"
+    }
+  }
+}
+
+# --- DNS: every tunnel hostname → the tunnel CNAME (proxied) ---
+locals {
+  tunnel_hostnames = {
+    auth         = "auth"
+    retrieva_api = "api.retrieva"
+    admin_db     = "db.int"
+    admin_ssh    = "ssh.int"
+  }
+}
+
+resource "cloudflare_record" "tunnel" {
+  for_each = local.tunnel_hostnames
+  zone_id  = data.cloudflare_zone.kanmegne.id
+  name     = each.value
+  type     = "CNAME"
+  content  = "${cloudflare_zero_trust_tunnel_cloudflared.box.id}.cfargotunnel.com"
+  proxied  = true
+  ttl      = 1
+}
+
+# --- Access: Authentik as the OIDC IdP ---
+# SECOND-APPLY only (var.enable_authentik_idp): Authentik runs ON the box, so its OIDC client can't
+# exist until the stack is up. Until then Access uses the built-in email one-time-PIN (works with no
+# IdP). After prod-up: create the OIDC app in Authentik, set the creds + enable_authentik_idp=true, re-apply.
+resource "cloudflare_zero_trust_access_identity_provider" "authentik" {
+  count      = var.enable_authentik_idp ? 1 : 0
+  account_id = var.cloudflare_account_id
+  name       = "Authentik"
+  type       = "oidc"
+  config {
+    client_id     = var.authentik_oidc_client_id
+    client_secret = var.authentik_oidc_client_secret
+    auth_url      = "https://auth.${var.email_domain}/application/o/authorize/"
+    token_url     = "https://auth.${var.email_domain}/application/o/token/"
+    certs_url     = "https://auth.${var.email_domain}/application/o/cloudflare-access/jwks/"
+    scopes        = ["openid", "email", "profile"]
+  }
+}
+
+# --- Access apps gating the ADMIN hostnames (SSH + Postgres), owner-only ---
+resource "cloudflare_zero_trust_access_application" "admin_ssh" {
+  account_id                = var.cloudflare_account_id
+  name                      = "shared-infra admin SSH"
+  domain                    = "ssh.int.${var.email_domain}"
+  type                      = "ssh"
+  session_duration          = "24h"
+  allowed_idps              = var.enable_authentik_idp ? [cloudflare_zero_trust_access_identity_provider.authentik[0].id] : []
+  auto_redirect_to_identity = false
+}
+
+resource "cloudflare_zero_trust_access_application" "admin_db" {
+  account_id                = var.cloudflare_account_id
+  name                      = "shared-infra admin DB"
+  domain                    = "db.int.${var.email_domain}"
+  type                      = "self_hosted"
+  session_duration          = "24h"
+  allowed_idps              = var.enable_authentik_idp ? [cloudflare_zero_trust_access_identity_provider.authentik[0].id] : []
+  auto_redirect_to_identity = false
+}
+
+resource "cloudflare_zero_trust_access_policy" "admin_ssh_allow" {
+  account_id     = var.cloudflare_account_id
+  application_id = cloudflare_zero_trust_access_application.admin_ssh.id
+  name           = "allow owner (email)"
+  precedence     = 1
+  decision       = "allow"
+  include {
+    email = [var.alert_email]
+  }
+}
+
+resource "cloudflare_zero_trust_access_policy" "admin_db_allow" {
+  account_id     = var.cloudflare_account_id
+  application_id = cloudflare_zero_trust_access_application.admin_db.id
+  name           = "allow owner (email)"
+  precedence     = 1
+  decision       = "allow"
+  include {
+    email = [var.alert_email]
+  }
+}
+
+output "admin_ssh_app_aud" {
+  description = "AUD of the admin-SSH Access app (for cloudflared access / CI service tokens)."
+  value       = cloudflare_zero_trust_access_application.admin_ssh.aud
+}
+
+output "tunnel_token" {
+  description = "Token the cloudflared container uses — set CLOUDFLARE_TUNNEL_TOKEN in .env.prod from this."
+  value       = cloudflare_zero_trust_tunnel_cloudflared.box.tunnel_token
+  sensitive   = true
+}
+
+output "tunnel_cname" {
+  description = "The tunnel's CNAME target (for reference)."
+  value       = "${cloudflare_zero_trust_tunnel_cloudflared.box.id}.cfargotunnel.com"
+}

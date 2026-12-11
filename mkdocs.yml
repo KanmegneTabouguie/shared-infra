@@ -61,7 +61,10 @@ plugins:
             Observability & Cost: Observabilité & Coûts
             Email: E-mail
             Domain Onboarding: Onboarding de domaine
-            Production (Contabo VPS): Production (VPS Contabo)
+            Workloads: Workloads
+            Production (VPS): Production (VPS)
+            Architecture Decisions: Décisions d'architecture
+            Demo (interview): Démo (entretien)
 
 markdown_extensions:
   - admonition
@@ -82,6 +85,7 @@ nav:
   - Architecture: architecture.md
   - Getting Started: getting-started.md
   - Services: services.md
+  - Workloads: workloads.md
   - Authentik App Registration: authentik-app-registration.md
   - Secrets & Vaultwarden: secrets.md
   - Content Safety & Evals: safety-evals.md
@@ -89,4 +93,11 @@ nav:
   - Per-Tenant LLM Budgets: per-tenant-llm-budgets.md
   - Email: email.md
   - Domain Onboarding: domain-onboarding.md
-  - Production (Contabo VPS): production.md
+  - Production (VPS): production.md
+  - Architecture Decisions:
+      - Index: adr/README.md
+      - 0001 · Two substrates: adr/0001-two-substrates.md
+      - 0002 · DB on box: adr/0002-db-on-box-pgvector-neon-deferred.md
+      - 0003 · Ingress posture: adr/0003-ingress-firewall-forwardauth.md
+      - 0004 · Cloudflare-only connectivity: adr/0004-cloudflare-only-connectivity.md
+  - Demo (interview): demo.md

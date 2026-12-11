@@ -1,3 +1,31 @@
-# Copier en terraform.tfvars (gitignoré) et remplir.
+# Copier en terraform.tfvars (gitignoré) et remplir. JAMAIS commit.
+
+# --- Azure (OpenAI) ---
 subscription_id = "<ton-azure-subscription-guid>"   # az account show --query id -o tsv
 # alert_email   = "toi@exemple.com"                  # optionnel (défaut dans variables.tf)
+
+# --- Cloudflare (DNS/email + tunnel + Access) ---
+cloudflare_api_token  = "<token scopé: Zone:Edit + DNS:Edit + Email Routing:Edit + Tunnel + Access>"
+cloudflare_account_id = "<cloudflare-account-id>"
+# resend_records      = [...]                        # voir docs/email.md (vérif Resend)
+
+# Tunnel + Access (VPS)
+tunnel_secret                = "<openssl rand -base64 32>"
+authentik_oidc_client_id     = "<client_id de l'app Authentik 'Cloudflare Access'>"
+authentik_oidc_client_secret = "<client_secret>"
+
+# --- OCI (le VPS prod = Oracle Cloud Always-Free Ampere A1) ---
+tenancy_ocid         = "ocid1.tenancy.oc1..xxxx"
+user_ocid            = "ocid1.user.oc1..xxxx"
+oci_fingerprint      = "aa:bb:cc:..."
+oci_private_key_path = "~/.oci/oci_api_key.pem"
+oci_region           = "eu-frankfurt-1"
+compartment_ocid     = "ocid1.compartment.oc1..xxxx"   # souvent = la tenancy root
+availability_domain  = "xxxx:EU-FRANKFURT-1-AD-1"       # le shape A1 peut être OOS → réessayer/changer d'AD
+
+ssh_public_key         = "ssh-ed25519 AAAA... toi@mac"
+box_sudo_password_hash = "<openssl passwd -6>"          # break-glass console série (hash, pas le clair)
+# admin_ssh_cidr       = "<ton-ip>/32"                  # SSH public TEMPORAIRE pour le bootstrap ; "" = fermé après
+# instance_ocpus       = 2                              # free ~2 en continu
+# instance_memory_gbs  = 12                             # free ~12 en continu
+# boot_volume_gbs      = 100                            # always-free jusqu'à 200 Go total

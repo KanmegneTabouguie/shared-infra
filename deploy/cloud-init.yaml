@@ -1,0 +1,21 @@
+#cloud-config
+# MINIMAL REACH ONLY (PLAN Phase 0b, Cloudflare-only). cloud-init sets up just enough for Ansible to
+# take over: the SSH key (via OCI metadata on the default `ubuntu` user), python3 (Ansible needs it),
+# and a break-glass sudo password (usable from the OCI serial console). Everything else — hardening,
+# the DOCKER-USER firewall, Docker, the stack incl. cloudflared — is Ansible (Phase 0c). Once the stack
+# is up, cloudflared provides the ongoing admin plane (SSH + Postgres TCP) via Cloudflare Access, so the
+# box has 0 inbound ports in steady state. The FIRST Ansible reach is public SSH limited to
+# admin_ssh_cidr (set it to your IP for bootstrap, then set it back to "" and re-apply).
+# Rendered by oci.tf via templatefile() — ${box_sudo_password_hash} is a Terraform template var.
+package_update: true
+packages:
+  - python3
+  - python3-apt
+  - curl
+ssh_pwauth: false
+chpasswd:
+  expire: false
+  users:
+    - name: ubuntu
+      type: hash
+      password: "${box_sudo_password_hash}"

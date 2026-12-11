@@ -1,0 +1,26 @@
+# =============================================================================
+# Remote state → Cloudflare R2 (S3-compatible). PARTIAL config: the bucket/endpoint/creds are
+# supplied at init, never committed. The existing LOCAL state (Azure OpenAI) migrates on first
+# real init with -migrate-state.
+#
+# Author + `terraform validate` NOW without touching the backend:
+#     terraform init -backend=false        # installs providers only, no R2, no migration
+#
+# Enable R2 state later (deliberate, one-time — needs the R2 bucket + a scoped S3 token):
+#     terraform init -migrate-state \
+#       -backend-config="bucket=<r2-bucket>" \
+#       -backend-config="key=shared-infra/terraform.tfstate" \
+#       -backend-config='endpoints={s3="https://<account-id>.r2.cloudflarestorage.com"}' \
+#       -backend-config="access_key=$R2_ACCESS_KEY_ID" \
+#       -backend-config="secret_key=$R2_SECRET_ACCESS_KEY"
+# =============================================================================
+terraform {
+  backend "s3" {
+    region                      = "auto" # R2 ignores region
+    skip_credentials_validation = true
+    skip_region_validation      = true
+    skip_metadata_api_check     = true
+    skip_s3_checksum            = true # R2 rejects the default AWS checksum
+    use_path_style              = true
+  }
+}

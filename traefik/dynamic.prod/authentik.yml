@@ -1,0 +1,19 @@
+# PROD route — Authentik (self-hosted IdP / SSO). File provider, like dev's traefik/dynamic/.
+# Reached publicly via the Cloudflare Tunnel: cloudflared → traefik:80 → this router.
+#
+# Authentik is the ONE internet-facing app with NO Access JWT middleware (PLAN #8): its OIDC
+# flow must reach the browser, so it sits IN FRONT of Cloudflare Access (it's the IdP Access
+# itself uses). Every OTHER public app goes on `web` WITH the `access-jwt` middleware
+# (see middlewares.yml). TLS terminates at the Cloudflare edge; the tunnel speaks plain HTTP
+# to traefik:80 over the Docker network.
+http:
+  routers:
+    authentik:
+      rule: "Host(`auth.kanmegne.com`)"
+      service: authentik
+      entryPoints: [web]
+  services:
+    authentik:
+      loadBalancer:
+        servers:
+          - url: "http://shared-authentik-server:9000"

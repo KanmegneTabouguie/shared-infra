@@ -118,4 +118,4 @@ domaine mettre **auto-renew OFF** pour ne pas être facturé au renouvellement. 
 - [ ] Vercel : ajouter le domaine (records en nuage gris) + URL de base canonique
 - [ ] Ancien domaine : auto-renew OFF après cutover vérifié
 
-Voir [E-mail](email.md) et [Production (VPS Contabo)](production.md).
+Voir [E-mail](email.md) et [Production (VPS)](production.md).

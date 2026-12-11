@@ -1,0 +1,65 @@
+# =============================================================================
+# OpenTelemetry Collector — PROD config (Oracle A1 box). Mounted by docker-compose.prod.yml
+# at /etc/otelcol/config.prod.yaml and selected via `--config` (base config.yaml stays mounted
+# but unused). Differences vs the dev config.yaml:
+#   - deployment.environment = prod (filterable in Grafana Cloud)
+#   - hostmetrics receiver (CPU/mem/disk/filesystem/load/network) read from the host via
+#     root_path=/hostfs (the overlay bind-mounts `/` → `/hostfs`). The 80%-disk alert RULE
+#     lives in Grafana Cloud; OTel only SHIPS the metric (PLAN #10 / Phase 3).
+# Apps still emit to otel-collector:4318 (HTTP) / :4317 (gRPC) exactly as in dev.
+# =============================================================================
+
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317
+      http:
+        endpoint: 0.0.0.0:4318
+  # Host metrics — the box itself (so the disk-80% / mem alerts have data in Grafana Cloud).
+  hostmetrics:
+    root_path: /hostfs
+    collection_interval: 30s
+    scrapers:
+      cpu: {}
+      load: {}
+      memory: {}
+      disk: {}
+      filesystem:
+        exclude_mount_points:
+          mount_points: ["/hostfs/proc/*", "/hostfs/sys/*", "/hostfs/dev/*", "/hostfs/run/*", "/hostfs/var/lib/docker/*"]
+          match_type: regexp
+      network: {}
+      paging: {}
+
+processors:
+  batch:
+    timeout: 5s
+  resource:
+    attributes:
+      - key: deployment.environment
+        value: prod
+        action: upsert
+
+exporters:
+  otlphttp/grafanacloud:
+    endpoint: ${env:GRAFANA_CLOUD_OTLP_ENDPOINT}
+    headers:
+      Authorization: "Basic ${env:GRAFANA_CLOUD_OTLP_TOKEN}"
+  debug:
+    verbosity: basic
+
+service:
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [resource, batch]
+      exporters: [otlphttp/grafanacloud]
+    metrics:
+      receivers: [otlp, hostmetrics]
+      processors: [resource, batch]
+      exporters: [otlphttp/grafanacloud]
+    logs:
+      receivers: [otlp]
+      processors: [resource, batch]
+      exporters: [otlphttp/grafanacloud]

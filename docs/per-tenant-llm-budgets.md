@@ -92,4 +92,4 @@ the master key for internal use. Alert at a fraction of each key's budget (tripw
     to decide). The LiteLLM per-key budget is **cross-instance, spend** isolation (the money hard-cap,
     enforced at the one place every model call already passes through). Neither replaces the other.
 
-See [Observability & Cost](observability-cost.md) and [Production (Contabo VPS)](production.md).
+See [Observability & Cost](observability-cost.md) and [Production (VPS)](production.md).

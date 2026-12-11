@@ -1,0 +1,3 @@
+collections:
+  - name: community.general   # ufw module
+  - name: ansible.posix       # sysctl / mount helpers if needed

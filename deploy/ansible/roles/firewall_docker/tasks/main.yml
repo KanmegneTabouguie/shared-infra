@@ -1,0 +1,35 @@
+---
+- name: DOCKER-USER firewall script
+  ansible.builtin.template:
+    src: docker-user-firewall.sh.j2
+    dest: /usr/local/sbin/docker-user-firewall.sh
+    owner: root
+    group: root
+    mode: "0755"
+  notify: Reapply docker-user firewall
+
+- name: DOCKER-USER firewall systemd unit (re-applies after docker starts / on boot)
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/docker-user-firewall.service
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      [Unit]
+      Description=shared-infra DOCKER-USER firewall (drop public NEW on published ports)
+      After=docker.service
+      Requires=docker.service
+      [Service]
+      Type=oneshot
+      RemainAfterExit=yes
+      ExecStart=/usr/local/sbin/docker-user-firewall.sh
+      [Install]
+      WantedBy=multi-user.target
+  notify: Reapply docker-user firewall
+
+- name: Enable + start the DOCKER-USER firewall unit
+  ansible.builtin.systemd:
+    name: docker-user-firewall.service
+    enabled: true
+    state: started
+    daemon_reload: true

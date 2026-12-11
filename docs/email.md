@@ -3,7 +3,7 @@
 > **Status: LIVE on `kanmegne.com` (verified end-to-end 2026-12-06).** Inbound (Cloudflare Email Routing →
 > Gmail), outbound (Resend, DKIM/SPF/DMARC pass) and reply-as (Gmail Send-mail-as via Resend SMTP) are all
 > verified. The old `devandre.sbs` / `retrieva.online` are being retired. One capability, two directions,
-> zero mail containers — consumed by **dev** now and the **Contabo prod** box later.
+> zero mail containers — consumed by **dev** now and the **Oracle prod** box later.
 
 !!! abstract "The shape in one line"
     **Receive** anything `@kanmegne.com` → forward to one Gmail inbox (Cloudflare, free). **Send** app mail
@@ -122,7 +122,7 @@ dig +short TXT resend._domainkey.kanmegne.com   # → DKIM present
 2. Point consumers at the new `from` (`.env` + Retrieva `RESEND_FROM_EMAIL=noreply@retrieva.kanmegne.com`).
 3. In **prod** the same records are declared in `terraform/cloudflare.tf` (Email Routing rules + Resend
    verification records) so the box inherits the capability — see
-   [Production (Contabo VPS)](production.md).
+   [Production (VPS)](production.md).
 4. Once mail is verified on `kanmegne.com`, retire `devandre.sbs` / `retrieva.online` (auto-renew off).
 
-See [Services](services.md), [Secrets & Vaultwarden](secrets.md), and [Production (Contabo VPS)](production.md).
+See [Services](services.md), [Secrets & Vaultwarden](secrets.md), and [Production (VPS)](production.md).

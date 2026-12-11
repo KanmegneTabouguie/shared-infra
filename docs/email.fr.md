@@ -3,7 +3,7 @@
 > **Statut : EN PLACE sur `kanmegne.com` (vérifié de bout en bout le 2026-12-06).** Entrant (Cloudflare
 > Email Routing → Gmail), sortant (Resend, DKIM/SPF/DMARC pass) et répond-as (Gmail Send-mail-as via SMTP
 > Resend) sont tous vérifiés. Les anciens `devandre.sbs` / `retrieva.online` sont retirés. Une capacité,
-> deux sens, zéro conteneur mail — consommée par le **dev** maintenant et le **VPS Contabo** plus tard.
+> deux sens, zéro conteneur mail — consommée par le **dev** maintenant et le **VPS Oracle** plus tard.
 
 !!! abstract "La forme en une ligne"
     **Recevoir** tout `@kanmegne.com` → forward vers une seule boîte Gmail (Cloudflare, gratuit).
@@ -122,7 +122,7 @@ dig +short TXT resend._domainkey.kanmegne.com   # → DKIM présent
 2. Pointer les consommateurs sur le nouveau `from` (`.env` + Retrieva `RESEND_FROM_EMAIL=noreply@retrieva.kanmegne.com`).
 3. En **prod**, les mêmes enregistrements sont déclarés dans `terraform/cloudflare.tf` (règles Email
    Routing + enregistrements de vérification Resend) pour que le VPS hérite de la capacité — voir
-   [Production (VPS Contabo)](production.md).
+   [Production (VPS)](production.md).
 4. Une fois le mail vérifié sur `kanmegne.com`, retirer `devandre.sbs` / `retrieva.online` (auto-renew off).
 
-Voir [Services](services.md), [Secrets & Vaultwarden](secrets.md) et [Production (VPS Contabo)](production.md).
+Voir [Services](services.md), [Secrets & Vaultwarden](secrets.md) et [Production (VPS)](production.md).

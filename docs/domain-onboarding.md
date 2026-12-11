@@ -123,4 +123,4 @@ brandable old domain on a free marketplace (expect nothing).
 - [ ] Vercel: add domain (grey-cloud records) + canonical base URL
 - [ ] Old domain: auto-renew OFF after cutover verified
 
-See [Email](email.md) and [Production (Contabo VPS)](production.md).
+See [Email](email.md) and [Production (VPS)](production.md).

@@ -1,0 +1,4 @@
+---
+shared_infra_repo: "https://github.com/KanmegneTabouguie/shared-infra.git"  # public → https clone, no deploy key
+shared_infra_dir: "/home/{{ ansible_user }}/shared-infra"
+shared_infra_version: "main"

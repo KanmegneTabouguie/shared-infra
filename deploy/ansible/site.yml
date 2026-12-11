@@ -1,0 +1,13 @@
+---
+# shared-infra prod box — Phase 0c (configure) + the deploy path.
+#   provision-config : full host config (hardening, firewall, Docker, bring-up)   [first + whenever host config changes]
+#   deploy           : just git-pull + make prod-up                               [routine deploys, also the CI path]
+- name: Configure + run shared-infra on the Oracle A1 box
+  hosts: prod
+  become: true
+  roles:
+    - { role: common, tags: [provision-config] }
+    - { role: hardening, tags: [provision-config] }
+    - { role: docker, tags: [provision-config] }
+    - { role: firewall_docker, tags: [provision-config] }
+    - { role: shared_infra, tags: [provision-config, deploy] }

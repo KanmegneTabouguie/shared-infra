@@ -1,0 +1,54 @@
+---
+- name: Update apt cache + upgrade
+  ansible.builtin.apt:
+    update_cache: true
+    upgrade: safe
+    cache_valid_time: 3600
+
+- name: Base packages (git/make for the stack · age for SOPS decrypt · unattended-upgrades)
+  ansible.builtin.apt:
+    name:
+      - git
+      - make
+      - curl
+      - ca-certificates
+      - gnupg
+      - python3-pip
+      - age
+      - unattended-upgrades
+    state: present
+
+# sops is not in apt — install the pinned arm64 release binary (idempotent via a version check).
+- name: Check installed sops version
+  ansible.builtin.command: sops --version
+  register: sops_check
+  changed_when: false
+  failed_when: false
+
+- name: Install sops (arm64) for `make prod-secrets-decrypt`
+  ansible.builtin.get_url:
+    url: "https://github.com/getsops/sops/releases/download/v{{ sops_version }}/sops-v{{ sops_version }}.linux.arm64"
+    dest: /usr/local/bin/sops
+    mode: "0755"
+  when: sops_version not in (sops_check.stdout | default(''))
+
+# unattended-upgrades WITH an automatic reboot in a window that AVOIDS the 02:30 backup job.
+- name: Enable periodic unattended-upgrades
+  ansible.builtin.copy:
+    dest: /etc/apt/apt.conf.d/20auto-upgrades
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      APT::Periodic::Update-Package-Lists "1";
+      APT::Periodic::Unattended-Upgrade "1";
+
+- name: Auto-reboot window (04:00, clear of the backup window)
+  ansible.builtin.copy:
+    dest: /etc/apt/apt.conf.d/52unattended-upgrades-local
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      Unattended-Upgrade::Automatic-Reboot "true";
+      Unattended-Upgrade::Automatic-Reboot-Time "04:00";

@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Managed by Ansible (firewall_docker role). The REAL firewall for Docker-PUBLISHED ports: Docker
+# inserts its own iptables rules BEFORE ufw, so ufw can't gate a published port — the DOCKER-USER chain
+# can. Drop NEW inbound on the PUBLIC NIC (keeps container egress + ESTABLISHED/RELATED working); mirror
+# in ip6tables (Oracle gives a public IPv6). PLAN fixes A/B.
+set -euo pipefail
+
+# Auto-detect the public NIC (the interface on the default route).
+PUB="$(ip route get 1.1.1.1 2>/dev/null | awk '{for (i=1;i<=NF;i++) if ($i=="dev") {print $(i+1); exit}}')"
+: "${PUB:?could not detect the public NIC}"
+
+apply() {   # $1 = iptables | ip6tables
+  local ipt="$1"
+  "$ipt" -N DOCKER-USER 2>/dev/null || true
+  "$ipt" -F DOCKER-USER
+  "$ipt" -A DOCKER-USER -m conntrack --ctstate ESTABLISHED,RELATED -j RETURN
+  "$ipt" -A DOCKER-USER -i "$PUB" -m conntrack --ctstate NEW -j DROP
+  "$ipt" -A DOCKER-USER -j RETURN
+}
+
+apply iptables
+apply ip6tables

@@ -10,6 +10,9 @@
 *.agekey
 age-key*.txt
 keys.txt
+# Break-glass root creds — LOCAL ONLY, jamais commit (même chiffré) :
+passroot.md
+deploy/break-glass.env*
 
 # Données locales éventuelles
 data/

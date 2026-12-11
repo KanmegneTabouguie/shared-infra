@@ -19,6 +19,45 @@
 The next review (per the last pass) is of the **real `bootstrap.sh` + `docker-compose.prod.yml`**, not
 the plan.
 
+## 🔀 PIVOT 2026-12-08 — Contabo → Oracle Cloud Always-Free A1 (ARM), €0
+
+After weighing cost vs goals (always-on + real infra experience + the mutualised shared-infra concept),
+the prod substrate changed from a **paid Contabo VPS 8 (amd64, ~€18/mo)** to an **Oracle Cloud
+Always-Free Ampere A1 VM (arm64, €0, always-on, no sleep)**. Everything else in this plan — cloud-init →
+Ansible (hardening / `DOCKER-USER` firewall v4+v6 / Docker) → Tailscale → Cloudflare Tunnel/Access →
+the Compose prod overlay → backups → DBeaver-over-Tailscale — **ports over unchanged**. The deltas:
+
+| Was (Contabo) | Now (Oracle A1) |
+|---|---|
+| Terraform `contabo/contabo` provider, `contabo_instance` | Terraform **`oracle/oci`** provider, `oci_core_instance` (shape `VM.Standard.A1.Flex`) |
+| amd64; CI builds amd64 → ghcr; box pulls | **arm64**; **Mac (dev) and box (prod) are the SAME arch** → the Mac's local arm64 build *is* the prod image. CI builds arm64 on `ubuntu-24.04-arm` runners (or Mac→ghcr). No multi-arch/buildx. |
+| 8 vCPU / **24 GB** / 150 GB | ~2 OCPU / **12 GB** / up to 200 GB (this account: 1,500 OCPU-hrs + 9,000 GB-hrs/mo ≈ 2 OCPU + 12 GB run continuously) |
+| Firewall = `DOCKER-USER` only (ufw can't gate published ports) | Same `DOCKER-USER` rules **plus** Oracle's VCN **Security Lists / NSG** (an extra edge layer at the cloud boundary) + the stock iptables an Oracle Ubuntu image ships (open Tailscale/egress deliberately) |
+| `prevent_destroy` guards a paid contract | `prevent_destroy` still set; **flip the tenancy to Pay-As-You-Go** (stays €0 within free limits) to avoid Oracle's **idle-instance reclaim** of Always-Free compute |
+| Full stack incl. Postgres 2g + Qdrant 3g + NATS, 24 GB budget | **12 GB budget (lean):** keep Postgres (PostGIS+pgvector) on box; **drop Qdrant → use pgvector**; **NATS opt-in** (`profiles:["off"]`, HR-demo only). Steady ~5 GB → ~6–7 GB for tenants. |
+
+**Hosting split is unchanged + reinforced:** frontends → **Vercel** (free Hobby, 0 box RAM); backends +
+the private data layer → the A1 box. **Neon (serverless Postgres + pgvector, free)** is the sanctioned
+**future DB offload** — move the shared Postgres there if the box's 12 GB gets tight (frees ~2 GB and the
+DB-backup burden); deferred now because expressing it in the Compose overlay needs `!override`/`!reset`
+merge tags that the repo's YAML-validation hook rejects.
+
+**Capacity note:** the A1 ARM shape frequently returns "Out of host capacity" in busy regions → retry, or
+pick a quieter availability domain / region. This is an Oracle quota/placement quirk, not a config error.
+
+**Connectivity update 2026-12-10 — Tailscale DROPPED → Cloudflare-only (ADR 0004).** The admin plane
+(SSH, DBeaver→Postgres, dashboards) no longer uses Tailscale; it goes through the SAME Cloudflare Tunnel
+as public ingress, behind Access (SSO): `ssh.int.*` → host sshd, `db.int.*` → `tcp://postgres:5432`,
+reached with `cloudflared access ssh/tcp`. **So wherever this plan says Tailscale / `tailscale0` / the
+`tag:prod` key / an ACL / DBeaver over the tailnet / Traefik `:443` + DNS-01 `*.int` LE certs for the
+ADMIN plane, read Cloudflare Access instead.** The host firewall allows the **Docker bridge → host `:22`**
+(for the cloudflared SSH route) in place of `tailscale0`; the bootstrap reach is a temporary public SSH via
+`admin_ssh_cidr` (closed after). The DOCKER-USER public-NIC drop + the Access-JWT forward-auth are
+unchanged; TLS now terminates at the Cloudflare edge → no internal LE/DNS-01.
+
+The box-footprint `mem_limit` baseline below is re-sized for 12 GB in `docker-compose.prod.yml`
+(this file's original 24 GB baseline is kept as the reference for a VPS-12-class upgrade later).
+
 ## Context
 
 `shared-infra` is today a single Docker Compose stack of *mutualised capabilities* (Postgres 17 +
