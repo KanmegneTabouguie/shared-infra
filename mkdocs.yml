@@ -95,6 +95,7 @@ nav:
   - Email: email.md
   - Domain Onboarding: domain-onboarding.md
   - Production (VPS): production.md
+  - Backups (3-2-1 → R2): backups.md
   - Architecture Decisions:
       - Index: adr/README.md
       - 0001 · Two substrates: adr/0001-two-substrates.md

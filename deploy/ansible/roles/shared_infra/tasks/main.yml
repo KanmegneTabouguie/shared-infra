@@ -102,3 +102,42 @@
     enabled: true
     state: started
     daemon_reload: true
+
+# --- 3-2-1 backups → Cloudflare R2 (deploy/backup-to-r2.sh) -----------------
+- name: backup-to-r2 oneshot service (runs as the deploy user — docker group + repo .env)
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/shared-infra-backup.service
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      [Unit]
+      Description=shared-infra backup to Cloudflare R2 (pg_dumpall + volumes, age-encrypted)
+      After=docker.service
+      Requires=docker.service
+      [Service]
+      Type=oneshot
+      User={{ ansible_user }}
+      ExecStart=/bin/bash {{ shared_infra_dir }}/deploy/backup-to-r2.sh
+
+- name: backup-to-r2 daily timer (02:00 UTC — before the 04:00 reboot window)
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/shared-infra-backup.timer
+    owner: root
+    group: root
+    mode: "0644"
+    content: |
+      [Unit]
+      Description=Daily shared-infra backup to R2
+      [Timer]
+      OnCalendar=*-*-* 02:00:00
+      Persistent=true
+      [Install]
+      WantedBy=timers.target
+
+- name: Enable the backup timer
+  ansible.builtin.systemd:
+    name: shared-infra-backup.timer
+    enabled: true
+    state: started
+    daemon_reload: true
