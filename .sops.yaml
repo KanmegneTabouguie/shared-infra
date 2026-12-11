@@ -14,7 +14,7 @@ creation_rules:
   #   age-keygen ON THE BOX → copy only its PUBLIC key here → `sops updatekeys .env.prod.sops`.
   # Until then this rule carries the Mac key only (the file itself is created at apply, not now).
   - path_regex: (^|/)\.env\.prod(\.sops)?$
-    age: age1dn5jke7gg65x5gcjyd76gpa443chu6nsgtcqjvla5krkwvu34fwqsa2u0x
+    age: age1dn5jke7gg65x5gcjyd76gpa443chu6nsgtcqjvla5krkwvu34fwqsa2u0x,age1r5228nnrl8cjw6sywf4pmaej4j76y5azzdlckn6sy3smj670mefq7yypz4
   # DEV (.env / .env.sops) — Mac key only (dev secrets never leave the Mac).
   - path_regex: (^|/)\.env(\.sops)?$
     age: age1dn5jke7gg65x5gcjyd76gpa443chu6nsgtcqjvla5krkwvu34fwqsa2u0x

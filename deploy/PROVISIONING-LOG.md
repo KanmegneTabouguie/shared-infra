@@ -27,7 +27,7 @@
 - [x] **0. SSH access** — key added (via `expect`); key-only login verified. Box = `vmi3834932`, **x86_64**, Ubuntu 24.04.5 LTS.
       Root password secured: **SOPS-encrypted** at `deploy/break-glass.env.sops` (gitignored, local) + `passroot.md` shredded.
 - [x] **1. Bootstrap** (as root) — `deploy` sudo user (uid 1001, passwordless sudo) + SSH key + python3.12 ✅
-- [ ] **2. Ansible `--tags provision-config`** — hardening (SSH key-only), ufw, DOCKER-USER v4+v6, Docker
+- [x] **2. Ansible `--tags provision-config`** — hardening (SSH key-only) + ufw + **DOCKER-USER v4+v6** + Docker (amd64) + repo cloned + box age key. ok=36 changed=15 failed=0 ✅. Box age pub: `age1r5228nnrl8cjw6sywf4pmaej4j76y5azzdlckn6sy3smj670mefq7yypz4`
 - [ ] **3. age-key dance** — `age-keygen` on box → add its PUBLIC key to `.sops.yaml` → create/encrypt
       `.env.prod.sops` (prod secrets + `CLOUDFLARE_TUNNEL_TOKEN` = `terraform output -raw tunnel_token`)
 - [ ] **4. `make prod-up`** — build amd64 on box → stack up → cloudflared connects the tunnel → **apps live**
