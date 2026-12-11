@@ -38,6 +38,18 @@ receivers:
     endpoint: "redis:6379"
     collection_interval: 30s
 
+  # Postgres health — cluster/db-level metrics (postgresql_backends present = PG up). NO `databases:`
+  # list on purpose → avoids the HIGH-cardinality per-table metrics (Odoo/litellm have 100s of tables)
+  # that would blow the Grafana free-tier 10k-series budget. Creds come from .env (env_file).
+  postgresql:
+    endpoint: "postgres:5432"
+    transport: tcp
+    username: ${env:POSTGRES_SUPER_USER}
+    password: ${env:POSTGRES_SUPER_PASSWORD}
+    collection_interval: 30s
+    tls:
+      insecure: true
+
   # App liveness — synthetic HTTP probes → httpcheck_status{http_url,http_status_class}.
   # Covers Odoo / Authentik / LiteLLM health. (LiteLLM has no Prometheus /metrics on the OSS image;
   # its spend is tracked in Langfuse + hard-capped by max_budget, so here we only watch liveness.)
@@ -75,7 +87,7 @@ service:
       processors: [resource, batch]
       exporters: [otlphttp/grafanacloud]
     metrics:
-      receivers: [otlp, hostmetrics, redis, httpcheck]
+      receivers: [otlp, hostmetrics, redis, httpcheck, postgresql]
       processors: [resource, batch]
       exporters: [otlphttp/grafanacloud]
     logs:

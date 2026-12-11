@@ -72,4 +72,13 @@ rclone copyto "/w/$OUT" "R2:${R2_BUCKET}/daily/${OUT}"
 log "prune objects older than ${KEEP_DAYS}d…"
 rclone delete --min-age "${KEEP_DAYS}d" "R2:${R2_BUCKET}/daily/"
 
+# --- 6. emit a freshness metric → OTel collector → Grafana Cloud -------------
+# gauge shared_infra.backup.last_success = epoch of this successful run. The alert si-backup-stale
+# fires when time() - max_over_time(...[26h]) > 25h (missed daily run, or the metric vanished).
+NOW=$(date +%s)
+PAYLOAD="{\"resourceMetrics\":[{\"resource\":{\"attributes\":[{\"key\":\"deployment.environment\",\"value\":{\"stringValue\":\"prod\"}}]},\"scopeMetrics\":[{\"metrics\":[{\"name\":\"shared_infra.backup.last_success\",\"unit\":\"s\",\"gauge\":{\"dataPoints\":[{\"asInt\":\"${NOW}\",\"timeUnixNano\":\"${NOW}000000000\"}]}}]}]}]}"
+docker run --rm --network shared-infra-net curlimages/curl:8.11.1 -s -o /dev/null \
+  -X POST http://otel-collector:4318/v1/metrics -H "Content-Type: application/json" -d "$PAYLOAD" \
+  && log "freshness metric pushed (epoch ${NOW})" || log "freshness metric push failed (non-fatal)"
+
 log "✅ backup done: R2:${R2_BUCKET}/daily/${OUT} (${SIZE})"

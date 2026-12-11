@@ -98,4 +98,15 @@ rule si-app-down "Prod app down (no 2xx health)" critical 10m \
   'count by (http_url)(httpcheck_status{http_status_class="2xx",deployment_environment="prod"} == 0)' \
   0 "A prod app health probe returns no 2xx for 10m (see http_url) — the app is down/unhealthy." OK
 
-echo "✅ applied: folder + email contact point + root policy + 5 rules (disk, mem, boxdown, redis, app-down)"
+# 6. Postgres down — postgresql receiver metrics vanish → NoData → Alerting (dead-man's switch for PG).
+rule si-pg-down "Prod Postgres: down (no metrics)" critical 5m \
+  'count(postgresql_backends{deployment_environment="prod"})' \
+  999999 "No Postgres metrics for 5m — the shared Postgres is down/unreachable (every app depends on it)." Alerting
+
+# 7. backup stale — no successful backup in 25h (missed daily run, or the freshness metric vanished).
+#    max_over_time[26h] survives the once-daily emission; absent for 26h → NoData → Alerting.
+rule si-backup-stale "Prod backups: stale (>25h)" critical 0m \
+  'time() - max_over_time(shared_infra_backup_last_success_seconds{deployment_environment="prod"}[26h])' \
+  90000 "No successful R2 backup in >25h — the daily backup timer failed (check shared-infra-backup.service)." Alerting
+
+echo "✅ applied: folder + email contact point + root policy + 7 rules (disk, mem, boxdown, redis, app-down, pg-down, backup-stale)"
