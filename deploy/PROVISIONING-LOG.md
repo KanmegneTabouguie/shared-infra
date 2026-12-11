@@ -32,7 +32,12 @@
 - [x] **4. `make prod-up`** — built amd64 on box → 10 containers up → cloudflared tunnel CONNECTED (4 edges, Frankfurt) ✅
 - [x] **5. Verify** — **`auth.kanmegne.com` LIVE** (HTTP 200 → Authentik login flow, via CF tunnel). Authentik/postgres/
       redis/access-verifier healthy; LiteLLM running Prisma migrations. (`api.retrieva.*` = no backend on this box — separate product.)
-- [ ] **6. Backups + observability** — Phase 2 (3-2-1 → R2) · Phase 3 (OTel→Grafana + alerts)
+- [x] **6a. Backups (Phase 2 — 3-2-1 → R2)** — DONE. Daily `shared-infra-backup.timer` (02:00 UTC):
+      pg_dumpall + stateful volumes → **age-encrypted** (box can't decrypt) → R2 `shared-infra-backups/daily/`
+      (14d retention). Mac `restore-drill.sh` proven end-to-end (pull → decrypt → restore → verify: 6 DBs,
+      odoo res_users=5, authentik users=4). Runbook `docs/backups.md`. **Gotcha:** the R2 endpoint in secrets
+      pointed at the WRONG account (`411398d1…`); the bucket is on `4d3a131c…` — corrected + Admin R2 token.
+- [ ] **6b. Observability (Phase 3)** — OTel → Grafana Cloud + alerts (next).
 
 ## Run record
 _(filled as each step runs)_
