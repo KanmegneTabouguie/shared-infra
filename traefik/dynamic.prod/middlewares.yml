@@ -11,6 +11,13 @@ http:
         # Do NOT trust auth-related headers the client sent; the verifier reads the request's
         # own Cf-Access-Jwt-Assertion / CF_Authorization cookie and decides.
         trustForwardHeader: false
+    # The public entry is ALWAYS https (TLS terminates at Cloudflare; the tunnel speaks plain http
+    # to traefik:80), so force X-Forwarded-Proto=https → apps behind proxy_mode (Odoo) build https
+    # URLs / OAuth redirect_uris instead of http. Apply to app routers that generate absolute URLs.
+    https-proto:
+      headers:
+        customRequestHeaders:
+          X-Forwarded-Proto: "https"
 
 # ---------------------------------------------------------------------------
 # TENANT API TEMPLATE (copy to <tenant>.yml when onboarding a backend — Phase 5).

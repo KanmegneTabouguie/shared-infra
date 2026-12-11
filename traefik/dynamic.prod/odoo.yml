@@ -9,7 +9,8 @@ http:
       rule: "Host(`erp.kanmegne.com`)"
       service: odoo
       entryPoints: [web]
-      middlewares: [access-jwt]
+      # https-proto FIRST (so Odoo's proxy_mode builds https redirect_uris) then the Access JWT gate.
+      middlewares: [https-proto, access-jwt]
   services:
     odoo:
       loadBalancer:
