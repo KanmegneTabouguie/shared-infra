@@ -25,8 +25,36 @@ the Mac** at `~/.config/sops/age/shared-infra-backup.txt` — never on the box. 
 R2/key leak, cannot decrypt the data; only the Mac can restore.
 
 > ⚠️ **DR for the backup key itself:** if you lose the Mac AND this key, the backups are unreadable.
-> Store a copy of `~/.config/sops/age/shared-infra-backup.txt` somewhere safe off the Mac (password
-> manager / printed / a second offline disk). It is the one secret not protected by any other layer.
+> It is the one secret not protected by any other layer. See the procedure below.
+
+### Disaster recovery for the age keys (DO THIS)
+Two keys under `~/.config/sops/age/` are equally critical — back up **both, together**:
+
+| Key | Unlocks |
+|---|---|
+| `keys.txt` | the **SOPS** key → decrypts `.env.prod.sops` (every prod secret) |
+| `shared-infra-backup.txt` | decrypts the **R2 backups** |
+
+**Recommended (no new password to remember — the known failure mode):**
+1. **iCloud Keychain / Trousseau** (primary) — unlocked by your existing Apple ID + device passcode,
+   and synced so it survives a lost/wiped Mac. Store both keys in a *secure note*:
+   ```bash
+   cat ~/.config/sops/age/keys.txt ~/.config/sops/age/shared-infra-backup.txt | pbcopy
+   # → paste into a locked Apple Note / Keychain secure note
+   ```
+2. **Printed paper** (ultimate offline fallback — survives even an Apple-account loss). An age private
+   key is a single `AGE-SECRET-KEY-1…` line; print and store in a safe/locked drawer:
+   ```bash
+   cat ~/.config/sops/age/keys.txt ~/.config/sops/age/shared-infra-backup.txt   # print this
+   ```
+3. *(optional)* a passphrase-encrypted copy on an offline USB:
+   ```bash
+   cat ~/.config/sops/age/*.txt | age -p -o /Volumes/<usb>/age-keys-backup.age
+   ```
+
+**Do NOT:** keep them only on the Mac (single point of failure = the exact risk); put them in a
+self-hosted password manager (Vaultwarden/Vault run on the infra these keys restore — chicken-and-egg);
+or wrap them behind a brand-new master password.
 
 ## Schedule & ops (on the box)
 Daily `systemd` timer `shared-infra-backup.timer` (02:00 UTC, before the 04:00 reboot window), installed
