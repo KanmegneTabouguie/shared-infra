@@ -12,6 +12,10 @@ http:
       rule: "Host(`auth.kanmegne.com`)"
       service: authentik
       entryPoints: [web]
+      # TLS terminates at Cloudflare; the tunnel speaks http to traefik → tell Authentik it's https
+      # (else it builds http:// URLs/cookies and the browser blocks the flow SPA as mixed-content).
+      # NB: still NO access-jwt here — Authentik is the IdP, it sits IN FRONT of Access.
+      middlewares: [https-proto]
   services:
     authentik:
       loadBalancer:
