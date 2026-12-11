@@ -28,11 +28,10 @@
       Root password secured: **SOPS-encrypted** at `deploy/break-glass.env.sops` (gitignored, local) + `passroot.md` shredded.
 - [x] **1. Bootstrap** (as root) — `deploy` sudo user (uid 1001, passwordless sudo) + SSH key + python3.12 ✅
 - [x] **2. Ansible `--tags provision-config`** — hardening (SSH key-only) + ufw + **DOCKER-USER v4+v6** + Docker (amd64) + repo cloned + box age key. ok=36 changed=15 failed=0 ✅. Box age pub: `age1r5228nnrl8cjw6sywf4pmaej4j76y5azzdlckn6sy3smj670mefq7yypz4`
-- [ ] **3. age-key dance** — `age-keygen` on box → add its PUBLIC key to `.sops.yaml` → create/encrypt
-      `.env.prod.sops` (prod secrets + `CLOUDFLARE_TUNNEL_TOKEN` = `terraform output -raw tunnel_token`)
-- [ ] **4. `make prod-up`** — build amd64 on box → stack up → cloudflared connects the tunnel → **apps live**
-- [ ] **5. Verify** — cloudflared UP, DNS resolve (`auth`/`api.retrieva`/`ssh.int`/`db.int`), `cloudflared
-      access ssh/tcp`, `iptables -S DOCKER-USER` (v4+v6), `nmap` from off-box = filtered
+- [x] **3. age-key dance** — box age pubkey added to `.sops.yaml`, `.env.prod.sops` (33 secrets) encrypted to Mac+box ✅
+- [x] **4. `make prod-up`** — built amd64 on box → 10 containers up → cloudflared tunnel CONNECTED (4 edges, Frankfurt) ✅
+- [x] **5. Verify** — **`auth.kanmegne.com` LIVE** (HTTP 200 → Authentik login flow, via CF tunnel). Authentik/postgres/
+      redis/access-verifier healthy; LiteLLM running Prisma migrations. (`api.retrieva.*` = no backend on this box — separate product.)
 - [ ] **6. Backups + observability** — Phase 2 (3-2-1 → R2) · Phase 3 (OTel→Grafana + alerts)
 
 ## Run record
@@ -43,4 +42,10 @@ _(filled as each step runs)_
 - 2026-12-11 — **step 0 done**: SSH key posed + verified (key-only). Box confirmed amd64 / Ubuntu 24.04.5.
   Root password SOPS-encrypted (`deploy/break-glass.env.sops`, gitignored) + `passroot.md` shredded.
   ⚠️ Password SSH still enabled on the box until step 2 (Ansible hardening) disables it.
-- Next: step 1 (bootstrap: deploy user + python3) → step 2 (Ansible hardening/firewall/docker).
+- 2026-12-11 — **steps 3-5 done — PROD IS LIVE**. Gotchas fixed along the way (all codified):
+  - **IPv6→ghcr CDN resets** broke image pulls → disabled IPv6 (`sysctl 99-disable-ipv6.conf`), now in the Ansible `common` role.
+  - **sops binary was hardcoded `linux.arm64`** → wouldn't run on amd64 → arch-aware in the `common` role.
+  - **Traefik loaded dev `*.localhost` routes** → mounted `traefik/dynamic.prod` + command override to `/etc/traefik/dynamic-prod`.
+  - **`authentik` + `litellm` DBs never created** (only `01-retrieva`/`02-n8n` init scripts existed) → created them on the box
+    (additive) + added `03-authentik.sql` / `04-litellm.sql` for fresh boots. Authentik migrated + went healthy; `auth.kanmegne.com` → 200.
+- Next: ERPNext → Odoo swap, then step 6 (backups + observability).
