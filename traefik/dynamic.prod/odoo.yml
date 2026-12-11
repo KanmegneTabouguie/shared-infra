@@ -1,0 +1,17 @@
+# PROD route — Odoo (HR/ERP). Reached publicly via the Cloudflare Tunnel: cloudflared → traefik:80.
+# Unlike Authentik (the IdP, which sits IN FRONT of Access), Odoo is a protected app → it carries the
+# `access-jwt` forwardAuth middleware (middlewares.yml) so a forged Cf-Access-Jwt-Assertion reaching
+# traefik over the Docker network is rejected 403 (defense-in-depth behind Cloudflare Access).
+# Only resolves when the `hr` profile is up (the shared-odoo container exists).
+http:
+  routers:
+    odoo:
+      rule: "Host(`erp.kanmegne.com`)"
+      service: odoo
+      entryPoints: [web]
+      middlewares: [access-jwt]
+  services:
+    odoo:
+      loadBalancer:
+        servers:
+          - url: "http://shared-odoo:8069"

@@ -33,6 +33,11 @@ resource "cloudflare_zero_trust_tunnel_cloudflared_config" "box" {
       hostname = "api.retrieva.${var.email_domain}"
       service  = "http://traefik:80"
     }
+    # Odoo (HR/ERP) — public but Access-gated (owner-only) + the access-jwt forwardAuth at Traefik.
+    ingress_rule {
+      hostname = "erp.${var.email_domain}"
+      service  = "http://traefik:80"
+    }
     # --- admin: DBeaver → Postgres over the Docker network (Access-gated) ---
     ingress_rule {
       hostname = "db.int.${var.email_domain}"
@@ -56,6 +61,7 @@ locals {
   tunnel_hostnames = {
     auth         = "auth"
     retrieva_api = "api.retrieva"
+    erp          = "erp"
     admin_db     = "db.int"
     admin_ssh    = "ssh.int"
   }
@@ -131,6 +137,33 @@ resource "cloudflare_zero_trust_access_policy" "admin_db_allow" {
   include {
     email = [var.alert_email]
   }
+}
+
+# --- Access app gating the Odoo HR/ERP app (owner-only), browser-facing via SSO ---
+resource "cloudflare_zero_trust_access_application" "odoo_erp" {
+  account_id                = var.cloudflare_account_id
+  name                      = "shared-infra Odoo (HR/ERP)"
+  domain                    = "erp.${var.email_domain}"
+  type                      = "self_hosted"
+  session_duration          = "24h"
+  allowed_idps              = var.enable_authentik_idp ? [cloudflare_zero_trust_access_identity_provider.authentik[0].id] : []
+  auto_redirect_to_identity = false
+}
+
+resource "cloudflare_zero_trust_access_policy" "odoo_erp_allow" {
+  account_id     = var.cloudflare_account_id
+  application_id = cloudflare_zero_trust_access_application.odoo_erp.id
+  name           = "allow owner (email)"
+  precedence     = 1
+  decision       = "allow"
+  include {
+    email = [var.alert_email]
+  }
+}
+
+output "odoo_erp_app_aud" {
+  description = "AUD of the Odoo Access app — add to ACCESS_AUD_TAGS so the access-verifier accepts it."
+  value       = cloudflare_zero_trust_access_application.odoo_erp.aud
 }
 
 output "admin_ssh_app_aud" {
