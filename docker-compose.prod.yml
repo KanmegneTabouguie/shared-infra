@@ -28,7 +28,19 @@
 
 services:
   # --- reverse proxy ---------------------------------------------------------
+  # Load the PROD routes: APPEND a dynamic.prod mount at a new path + REPLACE command to point the file
+  # provider there (hook-safe, like otel). Base mounts ./traefik/dynamic (dev *.localhost) — left mounted
+  # but unused in prod.
   traefik:
+    command:
+      - "--api.dashboard=true"
+      - "--api.insecure=true"
+      - "--providers.file.directory=/etc/traefik/dynamic-prod"
+      - "--providers.file.watch=true"
+      - "--entrypoints.web.address=:80"
+      - "--entrypoints.websecure.address=:443"
+    volumes:
+      - ./traefik/dynamic.prod:/etc/traefik/dynamic-prod:ro
     mem_limit: 192m
     mem_reservation: 96m
 
