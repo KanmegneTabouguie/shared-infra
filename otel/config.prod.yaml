@@ -32,6 +32,25 @@ receivers:
       network: {}
       paging: {}
 
+  # Redis — the shared cache (no auth; redis_memory_used_bytes feeds the near-cap alert).
+  # Low cardinality (~a few dozen series) — safe for the Grafana free tier (10k series).
+  redis:
+    endpoint: "redis:6379"
+    collection_interval: 30s
+
+  # App liveness — synthetic HTTP probes → httpcheck_status{http_url,http_status_class}.
+  # Covers Odoo / Authentik / LiteLLM health. (LiteLLM has no Prometheus /metrics on the OSS image;
+  # its spend is tracked in Langfuse + hard-capped by max_budget, so here we only watch liveness.)
+  httpcheck:
+    collection_interval: 30s
+    targets:
+      - endpoint: http://shared-authentik-server:9000/-/health/live/
+        method: GET
+      - endpoint: http://shared-odoo:8069/web/health
+        method: GET
+      - endpoint: http://shared-litellm:4000/health/liveliness
+        method: GET
+
 processors:
   batch:
     timeout: 5s
@@ -56,7 +75,7 @@ service:
       processors: [resource, batch]
       exporters: [otlphttp/grafanacloud]
     metrics:
-      receivers: [otlp, hostmetrics]
+      receivers: [otlp, hostmetrics, redis, httpcheck]
       processors: [resource, batch]
       exporters: [otlphttp/grafanacloud]
     logs:
