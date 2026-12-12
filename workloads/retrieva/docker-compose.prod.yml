@@ -61,10 +61,12 @@ services:
       - OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4318
       - OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
       - OTEL_RESOURCE_ATTRIBUTES=project=retrieva,deployment.environment=prod
-      # --- Langfuse SDK (prompt mgmt + traces) — PROD label ---
-      - LANGFUSE_PUBLIC_KEY=${LANGFUSE_PUBLIC_KEY}
-      - LANGFUSE_SECRET_KEY=${LANGFUSE_SECRET_KEY}
-      - LANGFUSE_BASE_URL=${LANGFUSE_BASE_URL}
+      # --- Langfuse SDK (app spans + prompt mgmt) — Retrieva's OWN project (ADR 0005: one
+      # project per product). Uses RETRIEVA_LANGFUSE_* (not the shared platform keys). The app
+      # SDK owns ONLY its spans; the LiteLLM gateway owns generations (each LLM call logged once).
+      - LANGFUSE_PUBLIC_KEY=${RETRIEVA_LANGFUSE_PUBLIC_KEY:-}
+      - LANGFUSE_SECRET_KEY=${RETRIEVA_LANGFUSE_SECRET_KEY:-}
+      - LANGFUSE_BASE_URL=${RETRIEVA_LANGFUSE_HOST:-https://cloud.langfuse.com}
       - LANGFUSE_TRACING_ENVIRONMENT=production
       - LANGFUSE_PROMPT_LABEL=production
       # --- email (Resend) + object storage (R2) ---
@@ -114,9 +116,10 @@ services:
       - LITELLM_BASE_URL=http://litellm:4000
       - LITELLM_API_KEY=${LITELLM_MASTER_KEY}
       - LITELLM_MODEL=openai/tier-standard
-      - LANGFUSE_HOST=${LANGFUSE_HOST}
-      - LANGFUSE_PUBLIC_KEY=${LANGFUSE_PUBLIC_KEY}
-      - LANGFUSE_SECRET_KEY=${LANGFUSE_SECRET_KEY}
+      # Retrieva's OWN Langfuse project (ADR 0005) — same RETRIEVA_LANGFUSE_* as the backend.
+      - LANGFUSE_HOST=${RETRIEVA_LANGFUSE_HOST:-https://cloud.langfuse.com}
+      - LANGFUSE_PUBLIC_KEY=${RETRIEVA_LANGFUSE_PUBLIC_KEY:-}
+      - LANGFUSE_SECRET_KEY=${RETRIEVA_LANGFUSE_SECRET_KEY:-}
       - LANGFUSE_PROMPT_LABEL=production
     mem_limit: 512m
     mem_reservation: 256m
