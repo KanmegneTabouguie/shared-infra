@@ -52,6 +52,12 @@ resource "cloudflare_zero_trust_tunnel_cloudflared_config" "box" {
       hostname = "ssh.int.${var.email_domain}"
       service  = "ssh://host.docker.internal:22"
     }
+    # CI auto-deploy SSH — SINGLE-level host so Universal SSL `*.kanmegne.com` covers the edge TLS
+    # (the 2-level ssh.int.* fails the handshake). Same host sshd target; gated by the CI service token.
+    ingress_rule {
+      hostname = "retrieva-deploy.${var.email_domain}"
+      service  = "ssh://host.docker.internal:22"
+    }
     # catch-all (required last rule)
     ingress_rule {
       service = "http_status:404"
@@ -62,11 +68,12 @@ resource "cloudflare_zero_trust_tunnel_cloudflared_config" "box" {
 # --- DNS: every tunnel hostname → the tunnel CNAME (proxied) ---
 locals {
   tunnel_hostnames = {
-    auth         = "auth"
-    retrieva_api = "retrieva-api"
-    erp          = "erp"
-    admin_db     = "db.int"
-    admin_ssh    = "ssh.int"
+    auth            = "auth"
+    retrieva_api    = "retrieva-api"
+    retrieva_deploy = "retrieva-deploy"
+    erp             = "erp"
+    admin_db        = "db.int"
+    admin_ssh       = "ssh.int"
   }
 }
 
@@ -193,11 +200,22 @@ resource "cloudflare_zero_trust_access_service_token" "ci_deploy" {
   name       = "retrieva-ci-deploy"
 }
 
-resource "cloudflare_zero_trust_access_policy" "admin_ssh_ci" {
+# Dedicated single-level SSH Access app for CI auto-deploy (retrieva-deploy.kanmegne.com),
+# so the service-token grant is NOT on the human admin_ssh app and the edge TLS is covered.
+resource "cloudflare_zero_trust_access_application" "ci_deploy_ssh" {
+  account_id                = var.cloudflare_account_id
+  name                      = "retrieva CI deploy SSH"
+  domain                    = "retrieva-deploy.${var.email_domain}"
+  type                      = "ssh"
+  session_duration          = "1h"
+  auto_redirect_to_identity = false
+}
+
+resource "cloudflare_zero_trust_access_policy" "ci_deploy_ssh_allow" {
   account_id     = var.cloudflare_account_id
-  application_id = cloudflare_zero_trust_access_application.admin_ssh.id
+  application_id = cloudflare_zero_trust_access_application.ci_deploy_ssh.id
   name           = "allow CI service token"
-  precedence     = 2
+  precedence     = 1
   decision       = "non_identity"
   include {
     service_token = [cloudflare_zero_trust_access_service_token.ci_deploy.id]
