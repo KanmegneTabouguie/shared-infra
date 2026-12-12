@@ -184,3 +184,33 @@ output "tunnel_cname" {
   description = "The tunnel's CNAME target (for reference)."
   value       = "${cloudflare_zero_trust_tunnel_cloudflared.box.id}.cfargotunnel.com"
 }
+
+# --- CI auto-deploy: Cloudflare Access service token + non-identity policy on the SSH app ----
+# Lets GitHub Actions reach the Access-gated ssh.int route non-interactively: cloudflared access
+# ssh reads TUNNEL_SERVICE_TOKEN_ID/SECRET (= these). The box deploy SSH key is the second factor.
+resource "cloudflare_zero_trust_access_service_token" "ci_deploy" {
+  account_id = var.cloudflare_account_id
+  name       = "retrieva-ci-deploy"
+}
+
+resource "cloudflare_zero_trust_access_policy" "admin_ssh_ci" {
+  account_id     = var.cloudflare_account_id
+  application_id = cloudflare_zero_trust_access_application.admin_ssh.id
+  name           = "allow CI service token"
+  precedence     = 2
+  decision       = "non_identity"
+  include {
+    service_token = [cloudflare_zero_trust_access_service_token.ci_deploy.id]
+  }
+}
+
+output "ci_deploy_client_id" {
+  description = "CF Access service-token Client ID → GitHub secret CF_ACCESS_CLIENT_ID."
+  value       = cloudflare_zero_trust_access_service_token.ci_deploy.client_id
+}
+
+output "ci_deploy_client_secret" {
+  description = "CF Access service-token Client Secret → GitHub secret CF_ACCESS_CLIENT_SECRET."
+  value       = cloudflare_zero_trust_access_service_token.ci_deploy.client_secret
+  sensitive   = true
+}
