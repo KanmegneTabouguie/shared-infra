@@ -97,10 +97,19 @@ Cloud's managed sender (no SMTP). Rules live as code in **`deploy/grafana-alerts
 | `si-boxdown` | no host metrics for 5 m (NoData → Alerting) | critical | **dead-man's switch** — catches the box / OTel collector down, or OTLP misrouted (the bug that sent metrics to the wrong stack) |
 | `si-redis` | `redis_memory_used_bytes` > 80 % of the 384 MB cap, 10 m | warning | eviction imminent (redis OTel receiver) |
 | `si-app-down` | an app health probe returns no 2xx for 10 m (`http_url`) | critical | Odoo / Authentik / LiteLLM liveness (httpcheck OTel receiver) |
+| `si-pg-down` | no `postgresql_backends` for 5 m (NoData → Alerting) | critical | shared Postgres down (postgresql OTel receiver) — every app depends on it |
+| `si-backup-stale` | `time() - last_success > 25 h` (NoData → Alerting) | critical | the daily R2 backup silently failed (the backup job emits `shared_infra_backup_last_success_seconds`) |
 
-Extra receivers feeding these (in `otel/config.prod.yaml`, low cardinality for the free tier): **`redis`**
-(`redis_*`) and **`httpcheck`** (`httpcheck_status{http_url,http_status_class}`). The box's OTel collector
-scrapes Redis + probes the apps, ships to Grafana Cloud like the hostmetrics.
+**7 rules** total. Extra OTel receivers feeding them (in `otel/config.prod.yaml`, all **low-cardinality**
+for the free tier): **`redis`** (`redis_*`), **`httpcheck`** (`httpcheck_status`), **`postgresql`** (cluster/db
+level only — **no `databases:` list** → no per-table metrics, which would blow the 10k-series budget). The
+backup freshness metric is pushed by `deploy/backup-to-r2.sh` via OTLP on each successful run.
+
+!!! warning "Free-tier limits that actually bite (and one that doesn't)"
+    The real Grafana Cloud free-tier caps are **10k active series** (we're at ~2.8k) and **14-day
+    retention** — watch cardinality (that's why the postgresql receiver has no per-table metrics). There is
+    **no low alert-rule-count cap** — a burst of HTTP 500s while provisioning rules was a transient Grafana
+    Cloud backend hiccup, not a quota (it cleared on retry). `apply.sh` is idempotent → just re-run it.
 
 **Re-apply / add rules:**
 ```bash
@@ -120,5 +129,5 @@ fired → email arrived).
 callback is enterprise), so spend is tracked in **Langfuse** (real-time) and hard-stopped by LiteLLM's
 `max_budget` cap. Grafana only watches LiteLLM **liveness** (via `si-app-down`).
 
-**Still not alerted (follow-up):** Postgres-specific health (add the `postgresql` receiver + creds) and
-**backup freshness** (needs the backup job to emit a metric, e.g. push a timestamp via OTLP).
+Postgres health (`si-pg-down`) and backup freshness (`si-backup-stale`) are now covered too. Remaining
+follow-ups are nice-to-haves only: internal HTTPS (Traefik DNS-01) and per-app deeper metrics.
