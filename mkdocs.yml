@@ -102,4 +102,5 @@ nav:
       - 0002 · DB on box: adr/0002-db-on-box-pgvector-neon-deferred.md
       - 0003 · Ingress posture: adr/0003-ingress-firewall-forwardauth.md
       - 0004 · Cloudflare-only connectivity: adr/0004-cloudflare-only-connectivity.md
+      - 0005 · Langfuse project per product: adr/0005-langfuse-project-per-product.md
   - Demo (interview): demo.md

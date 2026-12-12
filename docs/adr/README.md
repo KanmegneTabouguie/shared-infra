@@ -10,6 +10,7 @@ lightweight [MADR](https://adr.github.io/madr/)-style.
 | [0002](0002-db-on-box-pgvector-neon-deferred.md) | Postgres + pgvector on the box; Qdrant dropped; Neon offload deferred | Accepted 2026-12-08 |
 | [0003](0003-ingress-firewall-forwardauth.md) | Public-ingress posture via DOCKER-USER firewall + Access-JWT forwardAuth (not host-port removal) | Accepted 2026-12-08 |
 | [0004](0004-cloudflare-only-connectivity.md) | Cloudflare-only connectivity — dropped Tailscale; admin SSH + Postgres via the tunnel + Access | Accepted 2026-12-10 |
+| [0005](0005-langfuse-project-per-product.md) | One Langfuse project per product; log each LLM call once (gateway = generations, app = spans) | Accepted 2026-12-12 |
 
 > Operational design decisions #1–#11 + implementation fixes A–E are recorded inline in
 > [`deploy/PLAN.md`](https://github.com/KanmegneTabouguie/shared-infra/blob/main/deploy/PLAN.md) (the

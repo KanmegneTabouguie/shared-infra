@@ -22,7 +22,7 @@
 running locally on an Apple-Silicon Mac (16 GB RAM). Instead of each project booting its own database,
 vector store, proxy and telemetry pipeline, they all consume **one** shared set — isolated logically
 per project (one DB / Qdrant collection / Traefik hostname / OTel `service.name` / object-storage
-bucket each).
+bucket / **Langfuse project** each — see [ADR 0005](docs/adr/0005-langfuse-project-per-product.md)).
 
 **The core design decision — a resource-aware local vs. cloud-free split:**
 - **Local containers** (latency-sensitive, hit on every request): Traefik (reverse proxy + routing by
@@ -54,7 +54,7 @@ lourd** (modèles, stores d'observabilité, fichiers, emails) → **cloud-free**
 
 **Règle d'or :** *le projet garde SES conteneurs app ; les capacités (data, AI, réseau, télémétrie, email,
 storage) sont mutualisées.* Séparation logique par projet : 1 DB / collection / alias / hostname /
-`service.name` / bucket.
+`service.name` / bucket / **projet Langfuse** (1 par produit — [ADR 0005](docs/adr/0005-langfuse-project-per-product.md)).
 
 ---
 
@@ -117,8 +117,15 @@ LLM → callback LiteLLM → Langfuse Cloud (free)
 `langfuse` SDK) dans `litellm/config.yaml` → hiérarchie **SPAN (requête proxy) → GENERATION (appel LLM)**.
 `.env` : `LANGFUSE_PUBLIC_KEY` / `LANGFUSE_SECRET_KEY` / `LANGFUSE_OTEL_HOST=https://cloud.langfuse.com` (EU).
 `OTEL_V2` laissé **OFF** → seuls les appels LLM sont tracés (sinon les spans health/PG/Redis crament le free tier).
-**Isolation projet = tags/`session_id`/`user_id`** passés dans le `metadata` de chaque requête
-(`"tags":["project:retrieva"]`, `"session_id":…`, `"trace_user_id":…`) → filtrables dans Langfuse.
+**Isolation projet — règle : 1 projet Langfuse par produit ([ADR 0005](docs/adr/0005-langfuse-project-per-product.md)).**
+Chaque produit pose ses propres clés `<PRODUIT>_LANGFUSE_*` (spans app/agent + prompt management dans
+SON projet) ; les clés partagées = usage plateforme. **Chaque appel LLM loggé UNE SEULE FOIS** (plan
+free = 50k unités/mois, chaque observation = 1 unité) : le **gateway possède les générations**
+(modèle/tokens/coût), l'**app SDK ne logge QUE ses propres spans**. **Phase 1** (actuelle) : traces
+gateway dans le projet partagé, isolées par tags `"project:…"` (callback LiteLLM global unique) ;
+**Phase 2** (traces complètes par produit) : clé virtuelle LiteLLM par produit + propagation du
+`trace_id` → la génération gateway s'imbrique sous la trace app, dans le projet du produit, sans unité
+supplémentaire.
 
 **Branchement APP → Grafana Cloud (LIVE, câblé 2026-11-28).** Le collecteur `otel-collector` exporte vers
 `https://otlp-gateway-prod-eu-west-2.grafana.net/otlp` (stack `kanmegnea.grafana.net`). `.env` :
