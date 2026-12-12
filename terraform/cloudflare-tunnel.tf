@@ -29,8 +29,11 @@ resource "cloudflare_zero_trust_tunnel_cloudflared_config" "box" {
       hostname = "auth.${var.email_domain}"
       service  = "http://traefik:80"
     }
+    # Retrieva backend API — SINGLE-level host (retrieva-api.*) so it's covered by the
+    # Cloudflare Universal SSL edge cert `*.kanmegne.com` (a 2-level api.retrieva.* is NOT,
+    # → TLS handshake failure without paid ACM).
     ingress_rule {
-      hostname = "api.retrieva.${var.email_domain}"
+      hostname = "retrieva-api.${var.email_domain}"
       service  = "http://traefik:80"
     }
     # Odoo (HR/ERP) — public but Access-gated (owner-only) + the access-jwt forwardAuth at Traefik.
@@ -60,7 +63,7 @@ resource "cloudflare_zero_trust_tunnel_cloudflared_config" "box" {
 locals {
   tunnel_hostnames = {
     auth         = "auth"
-    retrieva_api = "api.retrieva"
+    retrieva_api = "retrieva-api"
     erp          = "erp"
     admin_db     = "db.int"
     admin_ssh    = "ssh.int"

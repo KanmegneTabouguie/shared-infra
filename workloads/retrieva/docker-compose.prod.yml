@@ -5,8 +5,9 @@
 # backend + crew + worker run ON THE BOX. The FRONTEND is on Vercel (0 box RAM).
 #   - ghcr IMAGES (no build): ghcr.io/retrieva-app/<img>:<sha>
 #   - secrets come from shared-infra/.env (decrypted from .env.prod.sops); never in clear here
-#   - API published at api.retrieva.kanmegne.com via the Cloudflare Tunnel → traefik:80
+#   - API published at retrieva-api.kanmegne.com via the Cloudflare Tunnel → traefik:80
 #     → the file-provider route traefik/dynamic.prod/retrieva.yml → retrieva-backend:3007
+#     (single-level host so Universal SSL `*.kanmegne.com` covers it — a 2-level api.retrieva.* is not)
 #   - NO Traefik labels: prod Traefik uses the file provider only (labels are ignored)
 #
 # Run via the shared-infra Makefile (from the shared-infra repo root, on the box):
@@ -40,6 +41,10 @@ services:
       - QDRANT_URL=http://qdrant:6333
       - QDRANT_COLLECTION_NAME=retrieva_documents
       # --- chat → shared LiteLLM gateway ---
+      # LLM_PROVIDER is only a startup-validator presence check (envValidator.ts); the runtime LLM
+      # client (config/llmProvider.ts) ALWAYS uses the LiteLLM gateway via LITELLM_BASE_URL/_API_KEY.
+      # Set it so prod's validateEnvOrExit() passes (dev skips strict validation).
+      - LLM_PROVIDER=openai
       - LITELLM_BASE_URL=http://litellm:4000
       - LITELLM_API_KEY=${LITELLM_MASTER_KEY}
       - LLM_MODEL=tier-standard

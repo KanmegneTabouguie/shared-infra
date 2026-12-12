@@ -14,7 +14,7 @@
 http:
   routers:
     retrieva-api:
-      rule: "Host(`api.retrieva.kanmegne.com`)"
+      rule: "Host(`retrieva-api.kanmegne.com`)"
       service: retrieva-api
       entryPoints: [web]
       middlewares: [https-proto]
