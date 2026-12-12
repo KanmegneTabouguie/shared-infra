@@ -6,6 +6,8 @@
 .env.prod
 # SOPS : .env.sops est CHIFFRÉ (age) -> committable ; .sops.yaml = config publique.
 !.env.sops
+# CD-written Retrieva image tags (box only ; written by the deploy pipeline).
+workloads/retrieva/.env.retrieva.tags
 # La clé age PRIVÉE vit hors du repo (~/.config/sops/age/keys.txt). Filet de sécurité :
 *.agekey
 age-key*.txt

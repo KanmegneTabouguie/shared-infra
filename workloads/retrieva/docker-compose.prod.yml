@@ -1,0 +1,139 @@
+# =============================================================================
+# Retrieva — PROD tier (box Contabo, tenant of shared-infra). Lives IN shared-infra
+# (the box's deploy repo) so the box needs only ONE repo — no second clone.
+# =============================================================================
+# backend + crew + worker run ON THE BOX. The FRONTEND is on Vercel (0 box RAM).
+#   - ghcr IMAGES (no build): ghcr.io/retrieva-app/<img>:<sha>
+#   - secrets come from shared-infra/.env (decrypted from .env.prod.sops); never in clear here
+#   - API published at api.retrieva.kanmegne.com via the Cloudflare Tunnel → traefik:80
+#     → the file-provider route traefik/dynamic.prod/retrieva.yml → retrieva-backend:3007
+#   - NO Traefik labels: prod Traefik uses the file provider only (labels are ignored)
+#
+# Run via the shared-infra Makefile (from the shared-infra repo root, on the box):
+#   make retrieva-prod-up
+#   (= docker compose --env-file .env --env-file workloads/retrieva/.env.retrieva.tags \
+#        -f workloads/retrieva/docker-compose.prod.yml pull && up -d)
+# Image tags (RETRIEVA_BACKEND_TAG / RETRIEVA_CREW_TAG) live in
+# workloads/retrieva/.env.retrieva.tags (gitignored), written by the CD pipeline.
+#
+# Shared data-engines (postgres/qdrant/redis/litellm/indra) resolve by service name on
+# the external shared-infra-net.
+# =============================================================================
+
+x-logging: &default-logging
+  driver: "json-file"
+  options: { max-size: "10m", max-file: "3" }
+
+services:
+  backend:
+    image: ghcr.io/retrieva-app/retrieva-backend:${RETRIEVA_BACKEND_TAG:-latest}
+    container_name: retrieva-backend
+    # No `ports:` — the API is never published on the host. Traefik reaches it on the
+    # Docker network (retrieva-backend:3007), exposed via the Cloudflare Tunnel.
+    environment: &backend-env
+      - NODE_ENV=production
+      - DOCKER_ENV=true
+      - PORT=3007
+      # --- shared data-engines ---
+      - DATABASE_URL=postgres://retrieva:${RETRIEVA_DB_PASSWORD:?set RETRIEVA_DB_PASSWORD}@postgres:5432/retrieva
+      - REDIS_URL=redis://redis:6379
+      - QDRANT_URL=http://qdrant:6333
+      - QDRANT_COLLECTION_NAME=retrieva_documents
+      # --- chat → shared LiteLLM gateway ---
+      - LITELLM_BASE_URL=http://litellm:4000
+      - LITELLM_API_KEY=${LITELLM_MASTER_KEY}
+      - LLM_MODEL=tier-standard
+      # --- embeddings → LiteLLM (OpenAI-compat), dim 1536 (azure text-embedding-3-small) ---
+      - EMBEDDING_PROVIDER=openai
+      - EMBEDDING_OPENAI_BASE_URL=http://litellm:4000/v1
+      - EMBEDDING_OPENAI_API_KEY=${LITELLM_MASTER_KEY}
+      - EMBEDDING_MODEL=embed
+      - EMBEDDING_VECTOR_SIZE=1536
+      # --- evidence ingestion (OCR/layout via Indra, shared-infra `ingest` profile) ---
+      - INDRA_URL=http://indra:8000
+      # --- app observability → shared OTel collector → Grafana Cloud (project=retrieva) ---
+      - OTEL_SERVICE_NAME=retrieva-backend
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4318
+      - OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
+      - OTEL_RESOURCE_ATTRIBUTES=project=retrieva,deployment.environment=prod
+      # --- Langfuse SDK (prompt mgmt + traces) — PROD label ---
+      - LANGFUSE_PUBLIC_KEY=${LANGFUSE_PUBLIC_KEY}
+      - LANGFUSE_SECRET_KEY=${LANGFUSE_SECRET_KEY}
+      - LANGFUSE_BASE_URL=${LANGFUSE_BASE_URL}
+      - LANGFUSE_TRACING_ENVIRONMENT=production
+      - LANGFUSE_PROMPT_LABEL=production
+      # --- email (Resend) + object storage (R2) ---
+      - RESEND_API_KEY=${RESEND_API_KEY:-}
+      - RESEND_FROM_EMAIL=${RESEND_FROM_EMAIL:-}
+      - RESEND_REPLY_TO=${RESEND_REPLY_TO:-}
+      - EMAIL_FROM=${EMAIL_FROM:-noreply@kanmegne.com}
+      - R2_ACCOUNT_ID=${R2_ACCOUNT_ID:-}
+      - R2_ACCESS_KEY_ID=${R2_ACCESS_KEY_ID:-}
+      - R2_SECRET_ACCESS_KEY=${R2_SECRET_ACCESS_KEY:-}
+      - R2_ENDPOINT=${R2_ENDPOINT:-}
+      - R2_BUCKET=${R2_BUCKET:-}
+      - R2_REGION=${R2_REGION:-auto}
+      # --- A2A → crew ---
+      - CREW_A2A_ENABLED=true
+      - CREW_A2A_URL=http://retrieva-crew:8080
+      # --- multi-entity isolation (prod = enforce) ---
+      - ENTITY_ISOLATION_MODE=enforce
+      - CHAT_ENABLED=true
+      # --- real auth secrets (from shared-infra/.env → .env.prod.sops) ---
+      - JWT_ACCESS_SECRET=${RETRIEVA_JWT_ACCESS_SECRET:?set RETRIEVA_JWT_ACCESS_SECRET}
+      - JWT_REFRESH_SECRET=${RETRIEVA_JWT_REFRESH_SECRET:?set RETRIEVA_JWT_REFRESH_SECRET}
+      - ENCRYPTION_KEY=${RETRIEVA_ENCRYPTION_KEY:?set RETRIEVA_ENCRYPTION_KEY}
+      # --- split URLs/CORS (frontend on Vercel) ---
+      - FRONTEND_URL=https://retrieva.kanmegne.com
+      - ALLOWED_ORIGINS=https://retrieva.kanmegne.com
+      # --- Stripe billing (values in shared-infra/.env) ---
+      - BILLING_ENABLED=${BILLING_ENABLED:-false}
+      - STRIPE_SECRET_KEY=${STRIPE_SECRET_KEY:-}
+      - STRIPE_WEBHOOK_SECRET=${STRIPE_WEBHOOK_SECRET:-}
+      - STRIPE_PRICE_STARTER=${STRIPE_PRICE_STARTER:-}
+      - STRIPE_PRICE_GROWTH=${STRIPE_PRICE_GROWTH:-}
+      - STRIPE_PRICE_SCALE=${STRIPE_PRICE_SCALE:-}
+    mem_limit: 512m
+    mem_reservation: 256m
+    logging: *default-logging
+    networks: [shared-infra-net]
+    restart: unless-stopped
+
+  crew:
+    image: ghcr.io/retrieva-app/retrieva-assessment-crew:${RETRIEVA_CREW_TAG:-latest}
+    container_name: retrieva-crew
+    environment:
+      - PORT=8080
+      - HOST=0.0.0.0
+      - A2A_PUBLIC_URL=http://retrieva-crew:8080
+      - LITELLM_BASE_URL=http://litellm:4000
+      - LITELLM_API_KEY=${LITELLM_MASTER_KEY}
+      - LITELLM_MODEL=openai/tier-standard
+      - LANGFUSE_HOST=${LANGFUSE_HOST}
+      - LANGFUSE_PUBLIC_KEY=${LANGFUSE_PUBLIC_KEY}
+      - LANGFUSE_SECRET_KEY=${LANGFUSE_SECRET_KEY}
+      - LANGFUSE_PROMPT_LABEL=production
+    mem_limit: 512m
+    mem_reservation: 256m
+    logging: *default-logging
+    networks: [shared-infra-net]
+    restart: unless-stopped
+
+  # BullMQ worker tier — processes async jobs the web only ENQUEUES. Reuses the backend
+  # image + its exact env (YAML anchor). No HTTP → healthcheck disabled.
+  worker:
+    image: ghcr.io/retrieva-app/retrieva-backend:${RETRIEVA_BACKEND_TAG:-latest}
+    container_name: retrieva-worker
+    command: ["npm", "run", "workers"]
+    environment: *backend-env
+    healthcheck:
+      disable: true
+    mem_limit: 512m
+    mem_reservation: 256m
+    logging: *default-logging
+    networks: [shared-infra-net]
+    restart: unless-stopped
+
+networks:
+  shared-infra-net:
+    external: true

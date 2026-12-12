@@ -8,8 +8,9 @@ RETRIEVA := ../retrieva-app
 PROD_COMPOSE := $(COMPOSE) -f docker-compose.yml -f docker-compose.prod.yml --profile tunnel
 
 # Retrieva PROD tier (tenant #1 ON THE BOX): backend + crew + worker, ghcr images, no frontend
-# (→ Vercel). Consumes shared-infra's decrypted .env + the CD-written image tags (.env.retrieva.tags).
-RETRIEVA_PROD_COMPOSE := $(COMPOSE) --env-file ../shared-infra/.env --env-file .env.retrieva.tags -f docker-compose.prod.yml
+# (→ Vercel). Compose lives in-repo at workloads/retrieva/; consumes shared-infra's decrypted .env
+# + the CD-written image tags (workloads/retrieva/.env.retrieva.tags). Run from the shared-infra root.
+RETRIEVA_PROD_COMPOSE := $(COMPOSE) --env-file .env --env-file workloads/retrieva/.env.retrieva.tags -f workloads/retrieva/docker-compose.prod.yml
 
 .DEFAULT_GOAL := help
 .PHONY: help net infra-up infra-down tunnel-up ingest-up ingest-down hr-up hr-down down logs ps retrieva-up retrieva-jury retrieva-down retrieva-prod-up retrieva-prod-down retrieva-prod-logs retrieva-prod-ps secrets-decrypt secrets-encrypt secrets-edit prod-secrets-decrypt prod-secrets-encrypt prod-secrets-edit prod-up prod-down prod-logs prod-ps
@@ -149,22 +150,22 @@ retrieva-down: ## Arrête Retrieva (les 2 modes)
 	cd $(RETRIEVA) && $(COMPOSE) -f docker-compose.shared.yml down 2>/dev/null || true
 
 # --- Retrieva PROD (tier backend SUR LA BOX — images ghcr, frontend sur Vercel) ---
-# NB: ces cibles tournent SUR LA BOX (shared-infra en prod requis : make prod-up).
-# .env.retrieva.tags (gitignoré) porte RETRIEVA_BACKEND_TAG / RETRIEVA_CREW_TAG — écrit
-# par le pipeline CD (ou à la main au 1er déploiement).
+# NB: ces cibles tournent SUR LA BOX (shared-infra en prod requis : make prod-up), depuis la racine
+# shared-infra. workloads/retrieva/.env.retrieva.tags (gitignoré) porte RETRIEVA_BACKEND_TAG /
+# RETRIEVA_CREW_TAG — écrit par le pipeline CD (ou à la main au 1er déploiement).
 retrieva-prod-up: ## Déploie/MAJ le tier Retrieva en PROD (pull ghcr + up -d ; box only)
-	@test -f $(RETRIEVA)/.env.retrieva.tags || { echo "❌ $(RETRIEVA)/.env.retrieva.tags manquant (RETRIEVA_BACKEND_TAG/RETRIEVA_CREW_TAG) — écrit par le CD"; exit 1; }
+	@test -f workloads/retrieva/.env.retrieva.tags || { echo "❌ workloads/retrieva/.env.retrieva.tags manquant (RETRIEVA_BACKEND_TAG/RETRIEVA_CREW_TAG) — écrit par le CD"; exit 1; }
 	@test -f .env || { echo "❌ shared-infra/.env (prod) manquant — make prod-secrets-decrypt"; exit 1; }
-	cd $(RETRIEVA) && $(RETRIEVA_PROD_COMPOSE) pull
-	cd $(RETRIEVA) && $(RETRIEVA_PROD_COMPOSE) up -d
+	$(RETRIEVA_PROD_COMPOSE) pull
+	$(RETRIEVA_PROD_COMPOSE) up -d
 	@echo "✅ Retrieva PROD up → https://api.retrieva.kanmegne.com (frontend : Vercel)"
 
 retrieva-prod-down: ## Arrête le tier Retrieva PROD (garde les données partagées)
-	cd $(RETRIEVA) && $(RETRIEVA_PROD_COMPOSE) down
+	$(RETRIEVA_PROD_COMPOSE) down
 
 retrieva-prod-logs: ## Logs suivis du tier Retrieva PROD
-	cd $(RETRIEVA) && $(RETRIEVA_PROD_COMPOSE) logs -f
+	$(RETRIEVA_PROD_COMPOSE) logs -f
 
 retrieva-prod-ps: ## État des conteneurs Retrieva PROD
-	cd $(RETRIEVA) && $(RETRIEVA_PROD_COMPOSE) ps
+	$(RETRIEVA_PROD_COMPOSE) ps
 	cd $(RETRIEVA) && $(COMPOSE) down 2>/dev/null || true
