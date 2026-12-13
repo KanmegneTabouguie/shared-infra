@@ -31,16 +31,25 @@ services:
   # Load the PROD routes: APPEND a dynamic.prod mount at a new path + REPLACE command to point the file
   # provider there (hook-safe, like otel). Base mounts ./traefik/dynamic (dev *.localhost) — left mounted
   # but unused in prod.
+  #
+  # ALSO enable the Docker provider (real daemon on the Contabo box — the Docker-Desktop-4.97 API bug that
+  # forced file-only is a Mac-dev-only issue). This lets each TENANT self-register its route via `traefik.*`
+  # labels on its OWN compose, with ZERO edit to shared-infra per deploy → decoupled pipelines (ktayl-iam…).
+  # `exposedByDefault=false` → only services opting in with `traefik.enable=true` are routed, so the existing
+  # file-provider routes + unlabelled services are untouched (providers merge). Socket mounted read-only.
   traefik:
     command:
       - "--api.dashboard=true"
       - "--api.insecure=true"
       - "--providers.file.directory=/etc/traefik/dynamic-prod"
       - "--providers.file.watch=true"
+      - "--providers.docker=true"
+      - "--providers.docker.exposedByDefault=false"
       - "--entrypoints.web.address=:80"
       - "--entrypoints.websecure.address=:443"
     volumes:
       - ./traefik/dynamic.prod:/etc/traefik/dynamic-prod:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
     mem_limit: 192m
     mem_reservation: 96m
 
