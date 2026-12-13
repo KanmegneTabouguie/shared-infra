@@ -28,34 +28,21 @@
 
 services:
   # --- reverse proxy ---------------------------------------------------------
-  # Load the PROD routes: APPEND a dynamic.prod mount at a new path + REPLACE command to point the file
-  # provider there (hook-safe, like otel). Base mounts ./traefik/dynamic (dev *.localhost) — left mounted
-  # but unused in prod.
-  #
-  # ALSO enable the Docker provider (real daemon on the Contabo box — the Docker-Desktop-4.97 API bug that
-  # forced file-only is a Mac-dev-only issue). This lets each TENANT self-register its route via `traefik.*`
-  # labels on its OWN compose, with ZERO edit to shared-infra per deploy → decoupled pipelines (ktayl-iam…).
-  # `exposedByDefault=false` → only services opting in with `traefik.enable=true` are routed, so the existing
-  # file-provider routes + unlabelled services are untouched (providers merge). Socket mounted read-only.
+  # Load the PROD routes via the FILE provider (traefik/dynamic.prod/*.yml). The Docker provider was tried
+  # for tenant label self-registration but Traefik v3.5 can't negotiate the hardened box daemon (it probes
+  # Docker API 1.24, the daemon's min is 1.40, and v3.5 ignores DOCKER_API_VERSION) → reverted. Tenants
+  # (ktayl-iam, …) add a one-time route file under traefik/dynamic.prod/ instead; their build/image/deploy
+  # pipelines stay fully decoupled — only the route declaration lives here.
   traefik:
-    # Pin the Docker API version: the box daemon dropped legacy APIs (min 1.40) but Traefik's docker
-    # client probes at 1.24 → "client version 1.24 is too old" and the provider never discovers tenants.
-    # Pinning to 1.44 (≥1.40, ≤ the daemon's 1.57) skips negotiation. (Same Docker-API-negotiation gremlin
-    # that forced file-only on the Mac dev daemon — here it's fixable because it's a real Linux daemon.)
-    environment:
-      - DOCKER_API_VERSION=1.44
     command:
       - "--api.dashboard=true"
       - "--api.insecure=true"
       - "--providers.file.directory=/etc/traefik/dynamic-prod"
       - "--providers.file.watch=true"
-      - "--providers.docker=true"
-      - "--providers.docker.exposedByDefault=false"
       - "--entrypoints.web.address=:80"
       - "--entrypoints.websecure.address=:443"
     volumes:
       - ./traefik/dynamic.prod:/etc/traefik/dynamic-prod:ro
-      - /var/run/docker.sock:/var/run/docker.sock:ro
     mem_limit: 192m
     mem_reservation: 96m
 
