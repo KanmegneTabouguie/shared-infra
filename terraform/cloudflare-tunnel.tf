@@ -36,6 +36,13 @@ resource "cloudflare_zero_trust_tunnel_cloudflared_config" "box" {
       hostname = "retrieva-api.${var.email_domain}"
       service  = "http://traefik:80"
     }
+    # ktayl-iam backend API (Access Governance tenant) — SINGLE-level host `iam.*` for Universal SSL.
+    # Public SPA↔API (frontend on Vercel), NOT Access-gated — it authenticates via its own OIDC/session
+    # + CORS allow-list (Cloudflare Access would break the SPA's XHR + the OIDC redirect).
+    ingress_rule {
+      hostname = "iam.${var.email_domain}"
+      service  = "http://traefik:80"
+    }
     # Odoo (HR/ERP) — public but Access-gated (owner-only) + the access-jwt forwardAuth at Traefik.
     ingress_rule {
       hostname = "erp.${var.email_domain}"
@@ -72,6 +79,7 @@ locals {
     retrieva_api    = "retrieva-api"
     retrieva_deploy = "retrieva-deploy"
     erp             = "erp"
+    iam             = "iam"
     admin_db        = "db.int"
     admin_ssh       = "ssh.int"
   }
