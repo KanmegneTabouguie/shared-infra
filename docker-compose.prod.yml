@@ -38,6 +38,12 @@ services:
   # `exposedByDefault=false` → only services opting in with `traefik.enable=true` are routed, so the existing
   # file-provider routes + unlabelled services are untouched (providers merge). Socket mounted read-only.
   traefik:
+    # Pin the Docker API version: the box daemon dropped legacy APIs (min 1.40) but Traefik's docker
+    # client probes at 1.24 → "client version 1.24 is too old" and the provider never discovers tenants.
+    # Pinning to 1.44 (≥1.40, ≤ the daemon's 1.57) skips negotiation. (Same Docker-API-negotiation gremlin
+    # that forced file-only on the Mac dev daemon — here it's fixable because it's a real Linux daemon.)
+    environment:
+      - DOCKER_API_VERSION=1.44
     command:
       - "--api.dashboard=true"
       - "--api.insecure=true"
