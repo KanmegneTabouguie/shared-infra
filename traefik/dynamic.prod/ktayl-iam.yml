@@ -1,0 +1,23 @@
+# PROD route — ktayl-iam backend API (enterprise tenant). Reached publicly via the Cloudflare
+# Tunnel: cloudflared → traefik:80 → this router. Single-level host `iam.kanmegne.com` so the
+# Universal SSL *.kanmegne.com cert covers it.
+#
+# File-provider route (the Docker provider can't negotiate the hardened box daemon with Traefik v3.5).
+# ktayl-iam's build/image/deploy pipeline stays decoupled; only this route declaration lives here.
+#
+# NO `access-jwt` middleware: the frontend is a Vercel-hosted SPA that calls this API with its own
+# OIDC/session + CORS allow-list (Cloudflare Access would break the SPA XHR + the OIDC redirect).
+# `https-proto` sets X-Forwarded-Proto=https (TLS terminates at the Cloudflare edge) → secure session
+# cookie + the OIDC `state` round-trip stay on https.
+http:
+  routers:
+    ktayl-iam-api:
+      rule: "Host(`iam.kanmegne.com`)"
+      service: ktayl-iam-api
+      entryPoints: [web]
+      middlewares: [https-proto]
+  services:
+    ktayl-iam-api:
+      loadBalancer:
+        servers:
+          - url: "http://ktayl-iam-backend:3000"
