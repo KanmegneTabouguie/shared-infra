@@ -103,4 +103,5 @@ nav:
       - 0003 · Ingress posture: adr/0003-ingress-firewall-forwardauth.md
       - 0004 · Cloudflare-only connectivity: adr/0004-cloudflare-only-connectivity.md
       - 0005 · Langfuse project per product: adr/0005-langfuse-project-per-product.md
+      - 0006 · SOPS + age secrets: adr/0006-sops-age-secrets-not-vault.md
   - Demo (interview): demo.md
