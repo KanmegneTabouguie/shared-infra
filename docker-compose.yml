@@ -324,6 +324,9 @@ services:
       - GENERIC_TIMEZONE=Europe/Paris
       - N8N_DIAGNOSTICS_ENABLED=false
       - N8N_RUNNERS_ENABLED=true
+      # Allow `require('crypto')` in Code nodes (the ktayl-iam onboarding workflow verifies the IAM-Signature
+      # HMAC with it); the sandboxed runner blocks builtins by default → "Cannot find module 'crypto'".
+      - NODE_FUNCTION_ALLOW_BUILTIN=crypto
       # ktayl-iam external-collaborator onboarding workflow (ADR-013/028) — the `$env.*` its Code node reads.
       # Blank in dev; set on the box from .env (must match ktayl-iam's values for the HMAC + IAM service key).
       - HR_LIFECYCLE_SIGNING_KEY=${HR_LIFECYCLE_SIGNING_KEY:-}
