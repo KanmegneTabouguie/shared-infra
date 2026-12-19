@@ -17,7 +17,7 @@ receivers:
       http:
         endpoint: 0.0.0.0:4318
   # Host metrics — the box itself (so the disk-80% / mem alerts have data in Grafana Cloud).
-  hostmetrics:
+  host_metrics:
     root_path: /hostfs
     collection_interval: 30s
     scrapers:
@@ -53,7 +53,7 @@ receivers:
   # App liveness — synthetic HTTP probes → httpcheck_status{http_url,http_status_class}.
   # Covers Odoo / Authentik / LiteLLM health. (LiteLLM has no Prometheus /metrics on the OSS image;
   # its spend is tracked in Langfuse + hard-capped by max_budget, so here we only watch liveness.)
-  httpcheck:
+  http_check:
     collection_interval: 30s
     targets:
       - endpoint: http://shared-authentik-server:9000/-/health/live/
@@ -64,15 +64,6 @@ receivers:
         method: GET
 
 processors:
-  # Cap the per-request item count. Without a size limit the batch grows unbounded within the 5s
-  # window, so a single export POST could carry a very large metrics payload (hostmetrics + redis +
-  # postgresql + httpcheck + otlp). Those large POSTs were timing out at the Grafana Cloud gateway
-  # (EOF / HTTP 499 "client closed request" -> dropped_items). send_batch_max_size hard-splits any
-  # batch exceeding the cap so no single request is oversized.
-  batch:
-    timeout: 5s
-    send_batch_size: 8192
-    send_batch_max_size: 8192
   resource:
     attributes:
       - key: deployment.environment
@@ -80,7 +71,8 @@ processors:
         action: upsert
 
 exporters:
-  otlphttp/grafanacloud:
+  # otlp_http (the former `otlphttp` alias, renamed to clear the deprecation warning).
+  otlp_http/grafanacloud:
     endpoint: ${env:GRAFANA_CLOUD_OTLP_ENDPOINT}
     headers:
       Authorization: "Basic ${env:GRAFANA_CLOUD_OTLP_TOKEN}"
@@ -94,10 +86,16 @@ exporters:
       max_interval: 30s
       max_elapsed_time: 300s
     # A bounded in-memory queue smooths bursts and survives a transient gateway EOF without dropping.
+    # Exporter-level batching (replaces the deprecated `batch` processor): flush every 5s and cap items
+    # per request with max_size so no single POST is oversized (part of the EOF/499 fix).
     sending_queue:
       enabled: true
       num_consumers: 4
       queue_size: 1000
+      batch:
+        flush_timeout: 5s
+        min_size: 8192
+        max_size: 8192
   debug:
     verbosity: basic
 
@@ -105,13 +103,13 @@ service:
   pipelines:
     traces:
       receivers: [otlp]
-      processors: [resource, batch]
-      exporters: [otlphttp/grafanacloud]
+      processors: [resource]
+      exporters: [otlp_http/grafanacloud]
     metrics:
-      receivers: [otlp, hostmetrics, redis, httpcheck, postgresql]
-      processors: [resource, batch]
-      exporters: [otlphttp/grafanacloud]
+      receivers: [otlp, host_metrics, redis, http_check, postgresql]
+      processors: [resource]
+      exporters: [otlp_http/grafanacloud]
     logs:
       receivers: [otlp]
-      processors: [resource, batch]
-      exporters: [otlphttp/grafanacloud]
+      processors: [resource]
+      exporters: [otlp_http/grafanacloud]
