@@ -64,8 +64,15 @@ receivers:
         method: GET
 
 processors:
+  # Cap the per-request item count. Without a size limit the batch grows unbounded within the 5s
+  # window, so a single export POST could carry a very large metrics payload (hostmetrics + redis +
+  # postgresql + httpcheck + otlp). Those large POSTs were timing out at the Grafana Cloud gateway
+  # (EOF / HTTP 499 "client closed request" -> dropped_items). send_batch_max_size hard-splits any
+  # batch exceeding the cap so no single request is oversized.
   batch:
     timeout: 5s
+    send_batch_size: 8192
+    send_batch_max_size: 8192
   resource:
     attributes:
       - key: deployment.environment
@@ -77,6 +84,20 @@ exporters:
     endpoint: ${env:GRAFANA_CLOUD_OTLP_ENDPOINT}
     headers:
       Authorization: "Basic ${env:GRAFANA_CLOUD_OTLP_TOKEN}"
+    # gzip shrinks the payload ~10x so the export completes well under the client timeout -> fixes the
+    # intermittent EOF / HTTP 499 drops on the metrics pipeline. Grafana Cloud recommends gzip for OTLP.
+    compression: gzip
+    timeout: 30s
+    retry_on_failure:
+      enabled: true
+      initial_interval: 5s
+      max_interval: 30s
+      max_elapsed_time: 300s
+    # A bounded in-memory queue smooths bursts and survives a transient gateway EOF without dropping.
+    sending_queue:
+      enabled: true
+      num_consumers: 4
+      queue_size: 1000
   debug:
     verbosity: basic
 
