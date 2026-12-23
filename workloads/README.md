@@ -48,6 +48,11 @@ tenant's code lives in its own repo (e.g. `retrieva-app`) and is deployed as an 
 # 4. Public API via the tunnel: add api.<tenant>.kanmegne.com to the Cloudflare Tunnel config +
 #    a router in traefik/dynamic.prod/<tenant>.yml (template in middlewares.yml).
 #    Frontend → Vercel (CNAME <tenant>.kanmegne.com), API base set in Vercel env.
+
+# 5. CD (auto-deploy on merge): the tenant repo's own .github/workflows/deploy.yml reaches the box
+#    via `cloudflared access ssh` (single-level host retrieva-deploy.kanmegne.com — NOT ssh.int.*) with
+#    the ci_deploy service token + a dedicated deploy key. Repo secrets: CF_ACCESS_CLIENT_ID/SECRET +
+#    BOX_SSH_PRIVATE_KEY. Full pattern + gotchas: docs/operator-notes.md §9/§11. Refs: retrieva-backend, ktayl-iam.
 ```
 
 See each category's `README.md` for its specifics.
