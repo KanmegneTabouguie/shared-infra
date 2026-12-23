@@ -79,10 +79,29 @@ ansible-playbook site.yml --tags deploy                # git pull + make prod-up
 | SOPS ne déchiffre pas | clé age présente ? `SOPS_AGE_KEY_FILE` bon ? la bonne recipient dans `.sops.yaml` ? |
 | SSH admin KO | le conteneur cloudflared atteint-il host:22 ? (ufw `allow in on docker0 to port 22`) |
 
-## 9. Pipeline CI/CD (chemin de déploiement)
+## 9. Pipeline CI/CD (chemin de déploiement) — PROUVÉ (2026-12-23)
 - **Build images** : CI sur `main` → build amd64 → `ghcr.io/kanmegnetabouguie/<img>:<sha>` (+ cosign/SBOM).
-- **Deploy** : push `main` → job CI qui lance `ansible-playbook site.yml --tags deploy` **via `cloudflared access ssh`** + un **Access service token** (CI = machine, pas humain). Secrets CI : `GITOPS_TOKEN`, l'identité SSH, le service token Access.
-- (À écrire : `.github/workflows/build-images.yml` + `deploy.yml`.)
+- **Deploy tenant (auto sur merge)** : chaque repo tenant porte son propre `.github/workflows/deploy.yml`.
+  Après succès de la CI sur `main` (déclencheur `workflow_run`), il atteint la box — qui n'a **aucun SSH
+  public** (ADR 0004) — via **`cloudflared access ssh`**, puis roule l'image : `pull` → `up -d` →
+  **health-gate `/api/health`** → **auto-rollback** vers l'image précédente si pas sain (et sort toujours
+  en erreur si le déploiement visé a échoué, même après rollback).
+  - **Hôte SSH = `retrieva-deploy.kanmegne.com`** — hôte CI dédié, **single-level**. ⚠️ **JAMAIS `ssh.int.*`** :
+    2 niveaux → non couvert par l'Universal SSL (`*.kanmegne.com` = 1 niveau) → **pas de cert edge → échec
+    `tls: handshake failure`**. L'ingress tunnel + l'app Access `ci_deploy_ssh` + la policy service-token
+    sont dans `terraform/cloudflare-tunnel.tf`.
+  - **Auth Access = service token** `ci_deploy` (outputs TF `ci_deploy_client_id` / `ci_deploy_client_secret`)
+    → variables d'env `TUNNEL_SERVICE_TOKEN_ID` / `TUNNEL_SERVICE_TOKEN_SECRET` que `cloudflared access ssh`
+    lit tout seul. Le token est déjà dans la policy `allow` de l'app `ci_deploy_ssh` (réutilisable par tous les tenants).
+  - **Auth SSH = clé dédiée** du user `deploy` (une clé par tenant, posée dans `~deploy/.ssh/authorized_keys`),
+    avec `-o IdentitiesOnly=yes -o BatchMode=yes` (sinon le runner propose d'autres identités → `Too many
+    authentication failures` avant d'essayer la bonne clé, puis fallback mot de passe).
+  - **Secrets du repo tenant** : `CF_ACCESS_CLIENT_ID`, `CF_ACCESS_CLIENT_SECRET`, `BOX_SSH_PRIVATE_KEY`.
+    Vars optionnelles : `BOX_SSH_HOST` (déf. `retrieva-deploy.kanmegne.com`), `BOX_SSH_USER` (déf. `deploy`).
+  - **Réfs** : `retrieva-app/retrieva-backend/.github/workflows/deploy.yml` et
+    `ktayl-iam/.github/workflows/deploy.yml` (+ `ktayl-iam/deploy/remote-deploy.sh` = le script pull/up/health/
+    rollback exécuté *sur la box*). Frontends → Vercel (0 RAM box).
+- **Deploy de shared-infra lui-même** : `ansible-playbook site.yml --tags deploy` (même route Access SSH).
 
 ## 10. Statut (fait / à faire)
 - ✅ **Fait** : tout le code (compose prod, Ansible, Terraform Cloudflare, docs, access-verifier). **Ressources Cloudflare créées** (tunnel/DNS/Access/email). Terraform validé.
@@ -97,6 +116,15 @@ ansible-playbook site.yml --tags deploy                # git pull + make prod-up
 - **Archi** : Contabo = **amd64** (Oracle était arm64) → builder les images custom en amd64.
 - **Contabo** : provisioning **1-3 j** + **pas de cloud-init** → bootstrap manuel (§4).
 - **DBeaver prod** : via `cloudflared access tcp` (pas de port public), rôle `<proj>_ro` par défaut.
+- **CD tenant — hôte SSH single-level OBLIGATOIRE** : `ssh.int.kanmegne.com` (2 niveaux) n'a **pas** de cert
+  edge (Universal SSL ne couvre qu'1 niveau de sous-domaine) → `cloudflared access ssh` échoue en
+  `tls: handshake failure` (depuis n'importe quel runner). Utiliser l'hôte CI dédié single-level
+  `retrieva-deploy.kanmegne.com`. Diagnostic : `openssl s_client -connect <host>:443` → `no peer certificate`
+  sur le 2-niveaux vs `verify return:1` sur le single-level. cf §9.
+- **CD tenant — `-o IdentitiesOnly=yes`** : sans ça le runner propose plusieurs identités → la box coupe en
+  `Too many authentication failures` **avant** d'essayer la clé `-i` (même valide), puis fallback mot de passe.
+  Ajouter aussi `-o BatchMode=yes` (pas d'invite mot de passe). Clé de deploy **dédiée par tenant** (pas la clé
+  perso), posée dans `~deploy/.ssh/authorized_keys`.
 
 ## 12. Contabo — compte / facturation / GTC (l'essentiel à retenir)
 > Source : Conditions générales Contabo (déc. 2025). Résumé des clauses qui comptent pour nous.
