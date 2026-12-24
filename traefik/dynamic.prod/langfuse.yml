@@ -1,0 +1,33 @@
+# PROD route — Langfuse UI/API (self-host tenant of the box's shared edge).
+# COPY THIS FILE to shared-infra/traefik/dynamic.prod/langfuse.yml (the box's Traefik
+# file provider). Reached publicly via the Cloudflare Tunnel: cloudflared → traefik:80
+# → this router → langfuse-web:3000 (on shared-infra-net).
+#
+# Access-gated (human dashboard, like Odoo/erp): carries the `access-jwt` forwardAuth
+# so a forged Cf-Access-Jwt-Assertion reaching traefik over the Docker network is
+# rejected 403 (defense-in-depth behind Cloudflare Access). The Langfuse Access app's
+# AUD must be in the access-verifier's ACCESS_AUD_TAGS (shared-infra .env.prod).
+#
+# https-proto forces X-Forwarded-Proto=https (TLS terminates at the Cloudflare edge; the
+# tunnel speaks plain http to traefik:80) → NextAuth builds https callback URLs.
+#
+# NOTE ON THE SDK INGESTION PATH: Access gates the *browser* dashboard. App SDKs and the
+# LiteLLM callback POST traces to /api/public/ingestion with a Basic-auth API key — if
+# those clients run OFF the box (not on shared-infra-net) they can't present an Access
+# JWT. On this box every trace producer (LiteLLM, Retrieva backend/crew) is ON
+# shared-infra-net and reaches langfuse-web:3000 DIRECTLY by service name, bypassing the
+# tunnel+Access entirely — so Access on the public host does not block ingestion. If you
+# ever need off-box SDK ingestion, add a second non-Access host (e.g. langfuse-ingest.*)
+# scoped to /api/public, or a Cloudflare Access service-token policy.
+http:
+  routers:
+    langfuse:
+      rule: "Host(`langfuse.kanmegne.com`)"
+      service: langfuse
+      entryPoints: [web]
+      middlewares: [https-proto, access-jwt]
+  services:
+    langfuse:
+      loadBalancer:
+        servers:
+          - url: "http://langfuse-web:3000"
