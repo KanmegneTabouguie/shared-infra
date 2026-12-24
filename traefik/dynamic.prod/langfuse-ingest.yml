@@ -1,0 +1,22 @@
+# PROD route — Langfuse INGESTION endpoint (off-box SDK → self-hosted Langfuse).
+# langfuse-ingest.kanmegne.com is deliberately NOT behind Cloudflare Access: the
+# Langfuse public API authenticates with project API keys (pk-lf/sk-lf Basic auth),
+# so SSO at the edge would break off-box SDK clients (Mac dev projects, CI, etc.).
+#
+# Scoped to PathPrefix(/api/public) ONLY → the dashboard/UI is NOT served on this host
+# (that stays on langfuse.kanmegne.com behind Access). This exposes just the key-authed
+# ingestion + public read API — the same posture as Langfuse Cloud's ingestion endpoint.
+#
+# https-proto so the app sees X-Forwarded-Proto=https (TLS terminates at the CF edge).
+http:
+  routers:
+    langfuse-ingest:
+      rule: "Host(`langfuse-ingest.kanmegne.com`) && PathPrefix(`/api/public`)"
+      service: langfuse-ingest
+      entryPoints: [web]
+      middlewares: [https-proto]
+  services:
+    langfuse-ingest:
+      loadBalancer:
+        servers:
+          - url: "http://langfuse-web:3000"
