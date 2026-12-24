@@ -57,13 +57,19 @@ try:
 except Exception:
     ruri = RedirectURI(RedirectURIMatchingMode.STRICT, url)
 
+# grant_types is an explicit per-provider field in Authentik 2026.x — if left empty the
+# authorize view rejects with "Invalid grant_type for provider" → "The request is otherwise
+# malformed" (invalid_request). The standard web-login set:
+GRANTS = ["authorization_code", "refresh_token"]
+
 prov, _ = OAuth2Provider.objects.get_or_create(
     name=slug,
     defaults=dict(client_type="confidential", authorization_flow=flow, signing_key=key,
-                  sub_mode="hashed_user_id", issuer_mode="per_provider"),
+                  sub_mode="hashed_user_id", issuer_mode="per_provider", grant_types=GRANTS),
 )
 prov.authorization_flow = flow
 prov.signing_key = key
+prov.grant_types = GRANTS
 prov.redirect_uris = [ruri]
 prov.save()
 prov.property_mappings.set(maps)
