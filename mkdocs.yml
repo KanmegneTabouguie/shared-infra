@@ -63,6 +63,7 @@ plugins:
             Domain Onboarding: Onboarding de domaine
             Workloads: Workloads
             Production (VPS): Production (VPS)
+            Box Operations Runbook: Exploitation de la box
             Architecture Decisions: Décisions d'architecture
             Demo (interview): Démo (entretien)
 
@@ -95,6 +96,7 @@ nav:
   - Email: email.md
   - Domain Onboarding: domain-onboarding.md
   - Production (VPS): production.md
+  - Box Operations Runbook: box-operations.md
   - Backups (3-2-1 → R2): backups.md
   - Architecture Decisions:
       - Index: adr/README.md
