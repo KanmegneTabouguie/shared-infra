@@ -56,6 +56,14 @@ resource "cloudflare_zero_trust_tunnel_cloudflared_config" "box" {
       hostname = "langfuse.${var.email_domain}"
       service  = "http://traefik:80"
     }
+    # Langfuse INGESTION — single-level host, NOT Access-gated (the Traefik route scopes it to
+    # /api/public and the Langfuse project API key is the auth). Lets off-box SDKs (Mac dev
+    # projects, CI) send traces. No cloudflare_zero_trust_access_application for this host — that
+    # is deliberate (see traefik/dynamic.prod/langfuse-ingest.yml).
+    ingress_rule {
+      hostname = "langfuse-ingest.${var.email_domain}"
+      service  = "http://traefik:80"
+    }
     # --- admin: DBeaver → Postgres over the Docker network (Access-gated) ---
     ingress_rule {
       hostname = "db.int.${var.email_domain}"
@@ -89,6 +97,7 @@ locals {
     erp             = "erp"
     iam             = "iam"
     langfuse        = "langfuse"
+    langfuse_ingest = "langfuse-ingest"
     admin_db        = "db.int"
     admin_ssh       = "ssh.int"
   }
