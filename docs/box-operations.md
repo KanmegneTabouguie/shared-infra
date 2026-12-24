@@ -266,6 +266,21 @@ docker compose -f docker-compose.yml up -d langfuse-web
 (First SSO login auto-provisions your Langfuse user. Afterwards set `AUTH_DISABLE_SIGNUP=true` to
 close public email/password signup.)
 
+!!! warning "A fresh SSO user has NO organization"
+    An auto-provisioned SSO user lands on *"Create an organization"* — it is **not** a member of the
+    `LANGFUSE_INIT` org (`platform`, which holds the `shared-infra` project where the LiteLLM gateway
+    logs traces). Either create your own org in the UI, **or** grant membership to the platform org so
+    you see the gateway traces:
+    ```bash
+    # on the box — find your user id, then add the membership (role OWNER)
+    docker exec -i shared-postgres psql -U postgres -d langfuse -c \
+      "select id,email from users;"
+    docker exec -i shared-postgres psql -U postgres -d langfuse -c \
+      "INSERT INTO organization_memberships (id,org_id,user_id,role,created_at,updated_at)
+       VALUES (gen_random_uuid()::text,'platform','<USER_ID>','OWNER',now(),now());"
+    ```
+    Refresh Langfuse → the **Platform** org and **shared-infra** project appear.
+
 !!! info "Two gates, one identity"
     An Access-gated app sits behind **Cloudflare Access** (edge) **and** its own **Authentik SSO**
     (app). If Cloudflare Access also uses Authentik as its IdP, you enter your Authentik password
