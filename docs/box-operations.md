@@ -292,6 +292,9 @@ app repo's `docs/backups.md`. Run a **restore drill** at least once so you trust
 | `<app>.kanmegne.com` → 403 | the Access app's **AUD** isn't in `ACCESS_AUD_TAGS` | append it + recreate `access-verifier` |
 | `<app>.kanmegne.com` → 404 / won't resolve | tunnel/DNS not applied, or no Traefik route | `terraform apply` (Mac) + add `traefik/dynamic.prod/<app>.yml` |
 | trace/data not appearing | a worker/queue is down, or S3 (R2) creds/bucket wrong | check the worker logs; R2 needs `FORCE_PATH_STYLE=true` + an existing bucket |
+| `git pull` on the box does nothing / won't fast-forward | the app re-encrypted `.env.prod.sops` (SOPS writes **fresh ciphertext each time**) → the tracked/untracked blob blocks the ff-merge | the **live `.env` is the source of truth**, so discard the blob: `git checkout -- .env.prod.sops` (or `rm` if untracked) → `git pull --ff-only` → re-run `make prod-secrets-encrypt` after. **Always confirm** with `git log --oneline -1` — `git pull … && echo ok` under `set -e` can *mask* a failed pull |
+| a just-recreated web app times out for ~30–60s (e.g. `/api/...` → HTTP 000) then works | the container is still **warming** (migrations/init scripts) after `up -d`, even once `docker inspect` health flips | wait for `health=healthy` **and** retry the request once or twice before concluding it's broken (don't change config on the first timeout) |
+| SSO: provider button missing though `.env` has `AUTH_CUSTOM_*` | the **compose** doesn't reference the vars (repo not pulled), so they never reach the container | `docker exec <web> env | grep AUTH_CUSTOM` — if empty, `git pull` the app repo so compose has the wiring, then `up -d <web>` |
 
 ---
 
