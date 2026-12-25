@@ -90,3 +90,22 @@ you've never restored is not a backup.
 - `pg_dumpall` captures roles too → a clean-slate Postgres restores logins (odoo/n8n/retrieva/…) as well.
 - First run creates the R2 bucket (`rclone mkdir`, idempotent).
 - Tooling is containerised (`rclone/rclone`, `alpine`) — nothing extra installed on the box.
+
+## Future option (DEFERRED — not implemented) — a 4th copy on OneDrive/SharePoint
+
+If the **Microsoft 365 Business Basic** subscription (1 user, ~€7/mo) is kept, its **~2 TB** of
+OneDrive (1 TB) + SharePoint (~1 TB) can serve as an **extra offsite backup destination** — far larger
+than R2's free tier. `rclone` already in the pipeline **natively supports OneDrive and SharePoint
+remotes**, so it's near-zero extra effort:
+
+- Add an `onedrive`/`sharepoint` rclone remote (OAuth token in `.env.prod.sops`), then
+  `rclone sync` the **already-encrypted `.age` artifacts** from R2 → OneDrive (sync *ciphertext* only —
+  never decrypt into a 3rd-party cloud).
+- Role: a **second independent offsite copy** (strengthens 3-2-1 → effectively 3-2-**2**), *complementing*
+  R2, not replacing it.
+
+**Why deferred:** it adds a recurring cost + a US-cloud dependency, against the box's zero-cost/sovereign
+posture — only worth it once the M365 subscription is a committed decision. It is **not** app object
+storage (that stays R2; OneDrive has no clean S3 API). **When adopted, record it as an ADR** (same as
+[ADR 0007](adr/0007-secondary-r2-cost-capped.md) for R2) and wire it into `deploy/backup-to-r2.sh` as an
+optional second `rclone` target. See [shared-datastores.md](shared-datastores.md) for the storage model.
