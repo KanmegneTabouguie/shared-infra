@@ -9,7 +9,8 @@ your apps  ──OTLP──►  shared-otel-collector  ──OTLP/HTTP──► 
                         (256 MB)                              → Tempo  (traces)
                                                                managed/routed for you · dashboards · free tier
 
-LLM calls  ──callback──►  LiteLLM  ──────────────────────►  Langfuse Cloud (LLM traces, free)
+LLM calls  ──callback──►  LiteLLM  ──────────────────────►  self-hosted Langfuse (LLM traces, box tenant)
+                                     LANGFUSE_HOST=http://langfuse-web:3000  (langfuse.kanmegne.com)
 ```
 
 **Managed, not self-hosted.** There is **NO** Grafana/Prometheus/Loki/Tempo/Mimir running on the box —
@@ -39,8 +40,10 @@ The collector exports to `GRAFANA_CLOUD_OTLP_ENDPOINT` with `GRAFANA_CLOUD_OTLP_
 `instanceID:token`, **not** the raw `glc_` string). Helper to (re)set the creds without leaking:
 `scripts/set-grafana-otlp.sh`.
 
-### LLM traces → Langfuse Cloud
+### LLM traces → self-hosted Langfuse (on the box)
 
+LiteLLM's trace callback now targets the **self-hosted Langfuse tenant** (`LANGFUSE_HOST=http://langfuse-web:3000`,
+public `langfuse.kanmegne.com`) — **not** Langfuse Cloud (migrated; see the tenant's `box-deployment.md`).
 A `langfuse_otel` callback in `litellm/config.yaml` produces a **SPAN (proxy request) → GENERATION (LLM
 call)** hierarchy. Per-project isolation via metadata on each request (`tags`, `session_id`, `user_id`).
 
@@ -84,7 +87,7 @@ PTU), ideally on Azure Education credit ($100 = a natural cap).
 |---|---|---|
 | **Azure OpenAI** | — (billed per token, **capped at the gateway**) | tokens billed |
 | **Grafana Cloud** | 10k series · 50 GB logs/traces · 14 d | billed |
-| **Langfuse Cloud** | ~50k observations/mo | upgrade |
+| **Langfuse (self-hosted on the box)** | no cloud cap — bounded by the box's ClickHouse/Postgres/R2 | self-managed (back up ClickHouse) |
 | **Resend** | 3k/mo · 100/day | billed / blocked |
 | **Cloudflare R2** | 10 GB + egress 0 | storage billed |
 

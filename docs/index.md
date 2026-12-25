@@ -18,8 +18,9 @@ stack splits capabilities by **how often and how heavily they're used**:
   hostname), **Postgres 17** (native-arm64, PostGIS + pgvector), **Qdrant**, **Redis**, **LiteLLM** (one
   LLM gateway), **OTel Collector**, **Authentik** (SSO), **NATS** (event bus), **n8n** (automation),
   **Vaultwarden** (secret vault), plus opt-in **Indra** (OCR) / **Odoo** (HR) / **cloudflared**.
-- **Cloud-free EU** — heavy or occasional, **zero local RAM**: models (Azure + Anthropic), telemetry
-  stores (Grafana Cloud + Langfuse Cloud), transactional email (Resend), object storage (Cloudflare R2).
+- **Cloud-free EU** — heavy or occasional, **zero local RAM**: models (Azure + Anthropic), app telemetry
+  (Grafana Cloud), transactional email (Resend), object storage (Cloudflare R2). *(LLM-trace
+  observability is **self-hosted Langfuse** on the box — a tenant, not a cloud backend.)*
 
 !!! tip "The golden rule"
     *A project keeps its **own** app containers; the **capabilities** (data, AI, network, telemetry,
@@ -50,4 +51,5 @@ capability reference, and **[Secrets & Vaultwarden](secrets.md)** for the SOPS e
 | Layer | Where | Services |
 |---|---|---|
 | **Lightweight local containers** | `shared-infra` (Docker) | Traefik · Postgres · Qdrant · Redis · LiteLLM · OTel Collector · Authentik · NATS · n8n · Vaultwarden · (Indra / Odoo / cloudflared opt-in) |
-| **Cloud-free (shared creds)** | hosted EU, 0 local RAM | Azure + Anthropic (models) · Grafana Cloud (app telemetry) · Langfuse Cloud (LLM) · Resend (email) · Cloudflare R2 (object storage) |
+| **Cloud-free (shared creds)** | hosted EU, 0 local RAM | Azure + Anthropic (models) · Grafana Cloud (app telemetry) · Resend (email) · Cloudflare R2 (object storage) |
+| **Self-hosted on the box** | LLM observability | **Langfuse** (tenant, `langfuse.kanmegne.com`) — LiteLLM's trace callback target (was Langfuse Cloud) |

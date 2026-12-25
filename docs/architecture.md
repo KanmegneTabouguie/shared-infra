@@ -15,7 +15,7 @@ project declares it as `external: true` and reaches capabilities by **service na
 shared-infra/ (dedicated compose, external network « shared-infra-net »)
 ├── traefik          :80/:443 (+ dashboard :8081)       reverse proxy, routes by hostname
 ├── otel-collector   :4317/:4318   → Grafana Cloud       OTLP ingestion
-├── litellm          :4000   → Azure + Anthropic         LLM gateway (callback → Langfuse Cloud)
+├── litellm          :4000   → Azure + Anthropic         LLM gateway (callback → self-hosted Langfuse)
 ├── postgres         :5432   (N databases)               1 DB + 1 role per project
 ├── qdrant           :6333   (N collections)             1 collection per project
 ├── redis            :6379                                cache / BullMQ / shared logical DBs
@@ -28,8 +28,9 @@ shared-infra/ (dedicated compose, external network « shared-infra-net »)
 └── odoo             :8069  (opt-in «hr», reuses PG)     HR source emitting JML events → NATS
 
 CLOUD-FREE (EU, creds in .env):
-  Azure + Anthropic (models) · Grafana Cloud (app) · Langfuse Cloud (LLM)
+  Azure + Anthropic (models) · Grafana Cloud (app telemetry)
   Resend (outbound email) · Cloudflare Email Routing (inbound → Gmail) · R2 (storage)
+  LLM-trace observability = SELF-HOSTED Langfuse (a box tenant, langfuse.kanmegne.com) — NOT cloud
 
 a project (Retrieva…) → shared network: Traefik(hostname) · postgres · qdrant · litellm · otel · nats
                       → direct cloud (SDK + creds):        Resend · R2

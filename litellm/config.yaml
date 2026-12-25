@@ -61,11 +61,12 @@ model_list:
       api_key: os.environ/AZURE_AI_API_KEY
 
 litellm_settings:
-  # Observabilité LLM → Langfuse Cloud EU (callback OTel moderne `langfuse_otel`, recommandé).
-  # Produit la hiérarchie SPAN(requête proxy) → GENERATION(appel LLM) avec tokens + coût ;
+  # Observabilité LLM → Langfuse SELF-HOSTED sur la box (langfuse.kanmegne.com ;
+  # LANGFUSE_HOST=http://langfuse-web:3000) — remplace Langfuse Cloud (migré). Callback OTel moderne
+  # `langfuse_otel`. Produit la hiérarchie SPAN(requête proxy) → GENERATION(appel LLM) avec tokens + coût ;
   # le callback SDK classique `langfuse` ne faisait qu'une GENERATION plate sans coût.
-  # Lit LANGFUSE_PUBLIC_KEY/SECRET_KEY + LANGFUSE_OTEL_HOST (=EU) dans .env. OTEL_V2 OFF
-  # → trace UNIQUEMENT les appels LLM (pas les spans health/PG/Redis → protège le free tier 50k/mois).
+  # Lit LANGFUSE_PUBLIC_KEY/SECRET_KEY + LANGFUSE_HOST dans .env. OTEL_V2 OFF
+  # → trace UNIQUEMENT les appels LLM (pas les spans health/PG/Redis → garde le volume de traces bas).
   # Capturé : tokens, COÛT, input/output, session_id, user_id, tags (isolation projet), hiérarchie.
   # LIMITATION CONNUE (prouvée par capture du span brut) : le NOM DU MODÈLE n'apparaît PAS dans
   #   Langfuse (model=None). Ce callback litellm envoie usage+coût mais n'écrit pas gen_ai.*.model
