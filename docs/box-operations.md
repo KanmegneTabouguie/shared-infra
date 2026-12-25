@@ -200,6 +200,10 @@ curl -sI https://<app>.kanmegne.com | head -1
 
 ## 5. Update an existing service
 
+> This section is the **manual** path. Most apps also auto-deploy on merge to `main` via a
+> tenant-repo GitHub Action (build → Cloudflare-Access SSH → pull → health-gate → auto-rollback).
+> The two paths and when to use each are in **[Deploy to the Box — manual vs CI](deployment-options.md)**.
+
 **App that ships container images (CI builds `:<sha>`):** bump the tag + recreate.
 ```bash
 cd ~/<app>

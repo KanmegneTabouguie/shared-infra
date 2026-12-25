@@ -97,6 +97,7 @@ nav:
   - Domain Onboarding: domain-onboarding.md
   - Production (VPS): production.md
   - Box Operations Runbook: box-operations.md
+  - Deploy to the Box (manual vs CI): deployment-options.md
   - Backups (3-2-1 → R2): backups.md
   - Architecture Decisions:
       - Index: adr/README.md
