@@ -91,6 +91,35 @@ Langfuse bundles its own Redis for exactly this reason (queue backend + `noevict
 
 ---
 
+## Object storage — Cloudflare R2 (two accounts → 20 GB free)
+
+R2 is the shared S3-compatible object store (S3 API; use `region=auto` + path-style). There are **two
+independent Cloudflare accounts**, each with its own **10 GB free tier** — so **20 GB total free, and
+the design goal is to never exceed the free cap**:
+
+| Pool | Env prefix | Free | Current use |
+|---|---|---|---|
+| **Primary** | `R2_*` (account `4d3a13…`) | 10 GB | `shared-infra-backups` (nightly dumps) + Langfuse blobs |
+| **Secondary** | `R2_SECONDARY_*` (account `411398…`, bucket `ikip-dev`) | 10 GB | spare pool for new apps |
+
+**How to stay free (the whole point):** R2 bills only *past* 10 GB per account. So **route each app to
+whichever account keeps BOTH under 10 GB** — put a new bucket on the **secondary** account when the
+primary is filling up (and vice-versa). An app points at a pool by using that pool's 4 values:
+
+```bash
+# use the SECONDARY account for a new app's bucket:
+S3_ENDPOINT=$R2_SECONDARY_ENDPOINT  S3_ACCESS_KEY_ID=$R2_SECONDARY_ACCESS_KEY_ID
+S3_SECRET_ACCESS_KEY=$R2_SECONDARY_SECRET_ACCESS_KEY  S3_REGION=auto  # + FORCE_PATH_STYLE=true
+```
+
+> **The hard cost guarantee:** the surest way to "never exceed cost" is to **keep no payment method on
+> the Cloudflare accounts** — R2 then simply **blocks writes at the free cap** instead of billing. Also
+> watch each account's usage in the Cloudflare dashboard; two accounts means two separate 10 GB meters.
+
+Both accounts' creds live (encrypted) in `.env.prod.sops` (`R2_*` + `R2_SECONDARY_*`); placeholders in
+`.env.example`. They are **two separate accounts** — R2 can't span accounts, so "20 GB" = 2×10 GB you
+balance deliberately, not one 20 GB bucket.
+
 ## Summary
 
 | Store | Model here | When |
