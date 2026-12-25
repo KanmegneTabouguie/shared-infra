@@ -1,0 +1,17 @@
+name: Scorecard
+
+# OpenSSF Scorecard via the golden-path reusable workflow. Scores supply-chain posture
+# (branch protection, pinned deps, token perms, dangerous workflows) → Security → Code scanning.
+on:
+  branch_protection_rule:
+  schedule:
+    - cron: "19 4 * * 1"   # weekly (Mon 04:19 UTC)
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  scorecard:
+    uses: KanmegneTabouguie/.github/.github/workflows/scorecard.yml@main
