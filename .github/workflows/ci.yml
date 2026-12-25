@@ -10,6 +10,10 @@ permissions:
   contents: read
 
 jobs:
+  # Golden-path DevSecOps backbone (identical across all repos — fix once in .github).
+  security:
+    uses: KanmegneTabouguie/.github/.github/workflows/security-scan.yml@main
+
   compose:
     name: Validate docker-compose
     runs-on: ubuntu-latest
