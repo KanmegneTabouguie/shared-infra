@@ -1,0 +1,24 @@
+# Golden-path gitleaks config — COPY into each repo root (gitleaks reads .gitleaks.toml there).
+# Extends the full default ruleset, then allowlists ONLY known false-positive classes. Keep the
+# allowlist TIGHT — never blanket-ignore real source directories, or the secret gate goes blind.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "golden-path false-positive allowlist"
+paths = [
+  # SOPS-encrypted files — values are ciphertext, not usable plaintext secrets
+  '''\.sops$''',
+  '''\.sops\.(ya?ml|env|json)$''',
+  '''(^|/)\.env\.prod\.sops$''',
+  # templates with placeholder/dummy values
+  '''(^|/)\.env\.example$''',
+  # vendored / third-party code + its shipped test fixtures (we don't control it)
+  '''(^|/)(node_modules|vendor)/''',
+  '''(^|/)odoo/extra-addons/''',
+  # lockfiles (hashes, not secrets)
+  '''(^|/)(package-lock\.json|yarn\.lock|pnpm-lock\.yaml|poetry\.lock|Cargo\.lock|go\.sum)$''',
+]
+# Add repo-specific exceptions by fingerprint (from a gitleaks finding) rather than widening paths:
+# regexTarget = "match"
+# regexes = [ ]
