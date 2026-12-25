@@ -3,12 +3,22 @@
 ## Telemetry — local collector, cloud-free backends (EU)
 
 ```
-APP → OTLP → [OTel Collector LOCAL] → Grafana Cloud (Tempo + Loki + Mimir + dashboards, free)
-LLM → callback LiteLLM           → Langfuse Cloud (free)
+your apps  ──OTLP──►  shared-otel-collector  ──OTLP/HTTP──►  Grafana Cloud OTLP gateway (EU)
+(SDK/Collector)        (:4317 gRPC / :4318 HTTP)              → Mimir  (metrics)
+                        local fan-in, holds the creds         → Loki   (logs)
+                        (256 MB)                              → Tempo  (traces)
+                                                               managed/routed for you · dashboards · free tier
+
+LLM calls  ──callback──►  LiteLLM  ──────────────────────►  Langfuse Cloud (LLM traces, free)
 ```
 
-The **collector is local** (hit on every request); the heavy stores are **cloud-free EU** (zero local
-RAM).
+**Managed, not self-hosted.** There is **NO** Grafana/Prometheus/Loki/Tempo/Mimir running on the box —
+only the **local OTel collector** (`shared-otel-collector`, 256 MB), hit on every request, which **fans
+in** all apps' telemetry and forwards it to a **single Grafana Cloud OTLP endpoint**. Grafana Cloud runs
+Mimir (metrics) / Loki (logs) / Tempo (traces) + dashboards + alerting and **manages the routing for
+you** — you point at one OTLP endpoint and never operate those backends. The heavy stores are
+**cloud-free EU** (zero local RAM); the one piece you run is the tiny collector (which also keeps the
+Grafana Cloud credential in one place so apps don't each carry it).
 
 ### App traces → Grafana Cloud
 
