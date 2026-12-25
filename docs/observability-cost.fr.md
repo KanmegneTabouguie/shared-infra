@@ -3,12 +3,22 @@
 ## Télémétrie — collecteur local, backends cloud-free (EU)
 
 ```
-APP → OTLP → [OTel Collector LOCAL] → Grafana Cloud (Tempo + Loki + Mimir + dashboards, free)
-LLM → callback LiteLLM           → Langfuse Cloud (free)
+vos apps  ──OTLP──►  shared-otel-collector  ──OTLP/HTTP──►  Grafana Cloud OTLP gateway (EU)
+(SDK/Collector)      (:4317 gRPC / :4318 HTTP)              → Mimir  (métriques)
+                      fan-in local, porte les creds         → Loki   (logs)
+                      (256 Mo)                              → Tempo  (traces)
+                                                             géré/routé pour vous · dashboards · free tier
+
+appels LLM  ──callback──►  LiteLLM  ──────────────────────►  Langfuse AUTO-HÉBERGÉ (traces LLM, tenant box)
+                                     LANGFUSE_HOST=http://langfuse-web:3000  (langfuse.kanmegne.com)
 ```
 
-Le **collecteur est local** (touché à chaque requête) ; les stores lourds sont **cloud-free EU** (zéro RAM
-locale).
+**Managé, pas auto-hébergé (côté Grafana).** AUCUN Grafana/Prometheus/Loki/Tempo/Mimir ne tourne sur la
+box — seulement le **collecteur OTel local** (`shared-otel-collector`, 256 Mo), touché à chaque requête,
+qui **agrège** la télémétrie de toutes les apps et la transmet à **un seul endpoint OTLP Grafana Cloud**.
+Grafana Cloud exécute Mimir/Loki/Tempo + dashboards + alerting et **gère le routage pour vous**. Les stores
+lourds sont **cloud-free EU** (zéro RAM locale). **Côté traces LLM**, c'est désormais un **Langfuse
+AUTO-HÉBERGÉ sur la box** (`langfuse.kanmegne.com`), **pas** Langfuse Cloud (migré).
 
 ### Traces APP → Grafana Cloud
 
@@ -29,10 +39,12 @@ Le collecteur exporte vers `GRAFANA_CLOUD_OTLP_ENDPOINT` avec `GRAFANA_CLOUD_OTL
 `instanceID:token`, **pas** la chaîne `glc_` brute). Helper pour (re)poser les creds sans fuite :
 `scripts/set-grafana-otlp.sh`.
 
-### Traces LLM → Langfuse Cloud
+### Traces LLM → Langfuse auto-hébergé (sur la box)
 
-Un callback `langfuse_otel` dans `litellm/config.yaml` produit une hiérarchie **SPAN (requête proxy) →
-GENERATION (appel LLM)**. Isolation par projet via les metadata de chaque requête (`tags`, `session_id`,
+Le callback de tracing de LiteLLM cible désormais le **tenant Langfuse auto-hébergé**
+(`LANGFUSE_HOST=http://langfuse-web:3000`, public `langfuse.kanmegne.com`) — **pas** Langfuse Cloud
+(migré ; voir le `box-deployment.md` du tenant). Un callback `langfuse_otel` dans `litellm/config.yaml`
+produit une hiérarchie **SPAN (requête proxy) → GENERATION (appel LLM)**. Isolation par projet via les metadata de chaque requête (`tags`, `session_id`,
 `user_id`).
 
 !!! note "Limitation connue — nom du modèle absent dans Langfuse"
@@ -75,7 +87,7 @@ GENERATION (appel LLM)**. Isolation par projet via les metadata de chaque requê
 |---|---|---|
 | **Azure OpenAI** | — (payé au token, **cappé à la passerelle**) | tokens facturés |
 | **Grafana Cloud** | 10k séries · 50 Go logs/traces · 14 j | facturé |
-| **Langfuse Cloud** | ~50k observations/mois | upgrade |
+| **Langfuse (auto-hébergé sur la box)** | pas de cap cloud — borné par ClickHouse/Postgres/R2 de la box | auto-géré (sauvegarder ClickHouse) |
 | **Resend** | 3k/mois · 100/jour | facturé / bloqué |
 | **Cloudflare R2** | 10 Go + egress 0 | storage facturé |
 

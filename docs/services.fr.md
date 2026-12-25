@@ -30,7 +30,7 @@
 |---|---|---|
 | Modèles (chat + embeddings) | **Azure OpenAI** + **Anthropic** | `AZURE_*`, `ANTHROPIC_API_KEY` |
 | Télémétrie app | **Grafana Cloud** (EU) | `GRAFANA_CLOUD_OTLP_*` |
-| Observabilité LLM | **Langfuse Cloud** (EU) | `LANGFUSE_*` |
+| Observabilité LLM | **Langfuse — auto-hébergé sur la box** (`langfuse.kanmegne.com`) | `LANGFUSE_*` |
 | Email transactionnel (sortant) | **Resend** | `RESEND_API_KEY`, `EMAIL_FROM` |
 | Email entrant (routing → Gmail) | **Cloudflare Email Routing** | — (DNS/dashboard, pas d'env) |
 | Object storage (S3-compat) | **Cloudflare R2** | `R2_*` |
