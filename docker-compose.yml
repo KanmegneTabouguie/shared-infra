@@ -117,6 +117,45 @@ services:
     restart: unless-stopped
 
   # ---------------------------------------------------------------------------
+  # ClickHouse (SHARED, OFF by default) — 1 instance, N databases (1 DB + users per app),
+  # same share-model as Postgres/Qdrant. OPT-IN via `profiles: [clickhouse]` so it burns NO
+  # RAM until a 2nd app actually needs OLAP (need-first). Langfuse keeps its OWN bundled
+  # ClickHouse (version-locked, schema-owned) — do NOT point other apps at that one. Enable:
+  #   docker compose --profile clickhouse up -d clickhouse
+  # then provision a per-app DB + users:  scripts/new-clickhouse-db.sh <app>
+  # ---------------------------------------------------------------------------
+  clickhouse:
+    image: clickhouse/clickhouse-server:${CLICKHOUSE_IMAGE_TAG:-24.12}
+    container_name: shared-clickhouse
+    profiles: ["clickhouse"]
+    user: "101:101"
+    environment:
+      # admin user WITH access-management → can CREATE DATABASE/USER (new-clickhouse-db.sh)
+      - CLICKHOUSE_USER=${CLICKHOUSE_ADMIN_USER:-admin}
+      - CLICKHOUSE_PASSWORD=${CLICKHOUSE_ADMIN_PASSWORD:-admin-dev-change-me}
+      - CLICKHOUSE_DB=default
+      - CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT=1
+    ports:
+      - "8123:8123"                                 # HTTP (DBeaver/clients : localhost:8123)
+      - "9000:9000"                                 # native protocol
+    volumes:
+      - clickhouse_data:/var/lib/clickhouse
+      - clickhouse_logs:/var/log/clickhouse-server
+    ulimits:
+      nofile: { soft: 262144, hard: 262144 }
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- 'http://localhost:8123/ping' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    mem_limit: ${CLICKHOUSE_MEM:-2g}
+    mem_reservation: 1g
+    logging: *default-logging
+    networks: [shared-infra-net]
+    restart: unless-stopped
+
+  # ---------------------------------------------------------------------------
   # LiteLLM gateway — OpenAI-compat /v1 → Azure (chat+embed) + Anthropic ; callback Langfuse
   # ---------------------------------------------------------------------------
   litellm:
@@ -445,6 +484,8 @@ volumes:
   pg_data:
   qdrant_data:
   redis_data:
+  clickhouse_data:       # SHARED ClickHouse (profile: clickhouse) — off by default
+  clickhouse_logs:
   indra_models:
   authentik_media:
   authentik_templates:
