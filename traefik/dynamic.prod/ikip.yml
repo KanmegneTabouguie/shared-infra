@@ -1,0 +1,25 @@
+# PROD route — IKIP backend API (Industrial Knowledge Intelligence Platform tenant). Reached
+# publicly via the Cloudflare Tunnel: cloudflared → traefik:80 → this router. Single-level host
+# `ikip.kanmegne.com` so the Universal SSL *.kanmegne.com cert covers it.
+#
+# File-provider route (the Docker provider can't negotiate the hardened box daemon with Traefik v3.5).
+# IKIP's build/image/deploy pipeline (its own repo) stays decoupled; only this route lives here.
+#
+# NO `access-jwt` middleware: the Next.js frontend is on Vercel and calls this API with its own
+# auth (Entra ID OIDC / app JWT) + a CORS allow-list — Cloudflare Access would break the SPA XHR
+# and the OIDC redirect. `https-proto` sets X-Forwarded-Proto=https (TLS terminates at the edge;
+# the tunnel speaks plain http to traefik:80) so secure cookies + absolute URLs stay on https.
+# The target is the ikip-api container on shared-infra-net (deploy/docker-compose.prod.yml in the
+# ikip repo). /api/v1/health is therefore publicly reachable — used by the CD smoke test.
+http:
+  routers:
+    ikip-api:
+      rule: "Host(`ikip.kanmegne.com`)"
+      service: ikip-api
+      entryPoints: [web]
+      middlewares: [https-proto]
+  services:
+    ikip-api:
+      loadBalancer:
+        servers:
+          - url: "http://ikip-api:8000"
