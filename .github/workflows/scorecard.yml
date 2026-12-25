@@ -9,8 +9,11 @@ on:
   push:
     branches: [main]
 
+# A caller cannot EXCEED these — the reusable job needs security-events + id-token, so grant them here.
 permissions:
   contents: read
+  security-events: write
+  id-token: write
 
 jobs:
   scorecard:
