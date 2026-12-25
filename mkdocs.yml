@@ -108,4 +108,5 @@ nav:
       - 0004 · Cloudflare-only connectivity: adr/0004-cloudflare-only-connectivity.md
       - 0005 · Langfuse project per product: adr/0005-langfuse-project-per-product.md
       - 0006 · SOPS + age secrets: adr/0006-sops-age-secrets-not-vault.md
+      - 0007 · Secondary R2 (20 GB free): adr/0007-secondary-r2-cost-capped.md
   - Demo (interview): demo.md

@@ -94,8 +94,8 @@ Langfuse bundles its own Redis for exactly this reason (queue backend + `noevict
 ## Object storage — Cloudflare R2 (two accounts → 20 GB free)
 
 R2 is the shared S3-compatible object store (S3 API; use `region=auto` + path-style). There are **two
-independent Cloudflare accounts**, each with its own **10 GB free tier** — so **20 GB total free, and
-the design goal is to never exceed the free cap**:
+independent Cloudflare accounts** ([ADR 0007](adr/0007-secondary-r2-cost-capped.md)), each with its own
+**10 GB free tier** — so **20 GB total free, and the design goal is to never exceed the free cap**:
 
 | Pool | Env prefix | Free | Current use |
 |---|---|---|---|

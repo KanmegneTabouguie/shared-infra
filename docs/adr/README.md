@@ -12,6 +12,7 @@ lightweight [MADR](https://adr.github.io/madr/)-style.
 | [0004](0004-cloudflare-only-connectivity.md) | Cloudflare-only connectivity — dropped Tailscale; admin SSH + Postgres via the tunnel + Access | Accepted 2026-12-10 |
 | [0005](0005-langfuse-project-per-product.md) | One Langfuse project per product; log each LLM call once (gateway = generations, app = spans) | Accepted 2026-12-12 |
 | [0006](0006-sops-age-secrets-not-vault.md) | SOPS + age for secrets-at-rest (GitOps, zero infra); no runtime secret manager on the box | Accepted 2026-12-18 |
+| [0007](0007-secondary-r2-cost-capped.md) | Secondary Cloudflare R2 account → 2×10 GB free (20 GB), cost-capped by keeping no payment method | Accepted 2026-12-25 |
 
 > Operational design decisions #1–#11 + implementation fixes A–E are recorded inline in
 > [`deploy/PLAN.md`](https://github.com/KanmegneTabouguie/shared-infra/blob/main/deploy/PLAN.md) (the
