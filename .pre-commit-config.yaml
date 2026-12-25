@@ -1,0 +1,44 @@
+# Standard pre-commit for all KanmegneTabouguie repos (golden path, Phase 0).
+# Copy into a repo + `pre-commit install`. Language-specific hooks (ruff/eslint/gofmt) are added
+# per repo on top of this hygiene + secret-scan baseline.
+#
+#   pipx install pre-commit   # or: brew install pre-commit
+#   pre-commit install && pre-commit run --all-files
+repos:
+  # --- secret scanning (the DevSecOps guard that complements SOPS) ---
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.21.2
+    hooks:
+      - id: gitleaks
+
+  # --- generic hygiene ---
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0
+    hooks:
+      - id: trailing-whitespace
+      - id: end-of-file-fixer
+      - id: check-yaml
+        args: [--allow-multiple-documents]
+      - id: check-added-large-files
+        args: [--maxkb=1024]
+      - id: check-merge-conflict
+      - id: detect-private-key
+      - id: mixed-line-ending
+
+  # --- conventional commit messages (drives release-please) ---
+  - repo: https://github.com/compilerla/conventional-pre-commit
+    rev: v3.6.0
+    hooks:
+      - id: conventional-pre-commit
+        stages: [commit-msg]
+
+# Per-repo add-ons (uncomment the stack you use):
+#  - repo: https://github.com/astral-sh/ruff-pre-commit        # Python: lint+format
+#    rev: v0.8.4
+#    hooks: [{id: ruff}, {id: ruff-format}]
+#  - repo: https://github.com/pre-commit/mirrors-eslint        # TS/JS
+#    rev: v9.17.0
+#    hooks: [{id: eslint}]
+#  - repo: https://github.com/hadolint/hadolint                # Dockerfile lint (Phase 3)
+#    rev: v2.13.1-beta
+#    hooks: [{id: hadolint-docker}]

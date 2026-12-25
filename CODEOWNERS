@@ -1,0 +1,9 @@
+# Template CODEOWNERS — COPY into each repo (CODEOWNERS is NOT auto-propagated from .github).
+# Solo owner today; split by path as a team grows. Code-owner review is only enforced if the
+# repo's ruleset turns on `require_code_owner_review` (off in the Phase-0 baseline).
+* @KanmegneTabouguie
+
+# Example path-scoped ownership (uncomment/extend when needed):
+# /.github/        @KanmegneTabouguie
+# /deploy/         @KanmegneTabouguie
+# *.sops           @KanmegneTabouguie
