@@ -43,6 +43,14 @@ resource "cloudflare_zero_trust_tunnel_cloudflared_config" "box" {
       hostname = "iam.${var.email_domain}"
       service  = "http://traefik:80"
     }
+    # IKIP backend API (Industrial Knowledge Intelligence Platform tenant) — SINGLE-level host
+    # `ikip.*` for Universal SSL. Public SPA↔API (Next.js frontend on Vercel), NOT Access-gated —
+    # it authenticates via its own Entra ID OIDC / app JWT + CORS allow-list (Cloudflare Access
+    # would break the SPA's XHR + the OIDC redirect). Route: traefik/dynamic.prod/ikip.yml.
+    ingress_rule {
+      hostname = "ikip.${var.email_domain}"
+      service  = "http://traefik:80"
+    }
     # Odoo (HR/ERP) — public but Access-gated (owner-only) + the access-jwt forwardAuth at Traefik.
     ingress_rule {
       hostname = "erp.${var.email_domain}"
@@ -96,6 +104,7 @@ locals {
     retrieva_deploy = "retrieva-deploy"
     erp             = "erp"
     iam             = "iam"
+    ikip            = "ikip"
     langfuse        = "langfuse"
     langfuse_ingest = "langfuse-ingest"
     admin_db        = "db.int"
