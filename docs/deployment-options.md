@@ -5,6 +5,15 @@
 > complementary, not alternatives.** Both are in production today. Companion to
 > [Box Operations Runbook](box-operations.md) and [ADR 0006 · SOPS + age](adr/0006-sops-age-secrets-not-vault.md).
 
+> **CI/CD + security is standardised org-wide — the DevOps/DevSecOps Golden Path.** The CI security
+> backbone (gitleaks + Trivy), CodeQL, SBOM/cosign, Scorecard, DAST and DORA are **reusable workflows**
+> defined once in **[`KanmegneTabouguie/.github`](https://github.com/KanmegneTabouguie/.github)** and
+> consumed by thin per-repo callers (this repo's `ci.yml` + `scorecard.yml` already do). Reuse them via:
+> **[the standard](https://github.com/KanmegneTabouguie/.github/blob/main/docs/golden-path.md)** ·
+> **[reusable-workflow catalog](https://github.com/KanmegneTabouguie/.github/blob/main/docs/reusable-workflows.md)** (copy-paste callers) ·
+> **[rollout status](https://github.com/KanmegneTabouguie/.github/blob/main/docs/rollout-status.md)** ·
+> **[DORA](https://github.com/KanmegneTabouguie/.github/blob/main/docs/dora.md)**.
+
 ---
 
 ## TL;DR — the mental model
