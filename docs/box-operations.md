@@ -304,6 +304,7 @@ app repo's `docs/backups.md`. Run a **restore drill** at least once so you trust
 
 | Symptom | Cause | Fix |
 |---|---|---|
+| deploy fails on `docker compose pull`: `failed to copy: read tcp [IPv6]…:443: read: connection reset by peer` | ghcr returns an AAAA → docker pulls over **IPv6**, which the box's upstream resets (despite `net.ipv6.conf.all.disable_ipv6=1`, a v6 default route lingers) | **prefer IPv4** in `/etc/gai.conf`: `precedence ::ffff:0:0/96  100` (applied 2026-12-31). Verify: `getent ahosts github.com` lists an IPv4 first. Transient meanwhile → re-run the deploy. |
 | `tls: handshake failure` on `cloudflared access ssh ssh.int.*` | 2-level host, Universal SSL gap | use **direct SSH** (`-i ~/.ssh/retrieva_deploy deploy@77.216.243.98`) |
 | container `unhealthy` but app works over the network | healthcheck probes `localhost` while the app binds the **container IP** | probe `$(hostname -i)` in the healthcheck |
 | Node app crashes `JavaScript heap out of memory` on boot | Node's default old-space heap ignores the cgroup limit | set `NODE_OPTIONS=--max-old-space-size=…` + raise `mem_limit` |
