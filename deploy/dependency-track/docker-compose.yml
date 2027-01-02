@@ -1,0 +1,47 @@
+# Dependency-Track — post-release SBOM → CVE monitoring (continuously re-evaluates SHIPPED releases'
+# SBOMs against new CVEs). READY but OFF by default (separate compose, not in the main stack) — start it
+# only when a shipped product needs continuous monitoring (need-first). See README.md.
+#
+#   docker compose -f deploy/dependency-track/docker-compose.yml up -d
+#
+# Uses the shared Postgres (create the DB first: scripts/new-clickhouse-db.sh is for CH; for PG use
+# scripts/new-project-db.sh dependencytrack). Joins shared-infra-net; exposed via Traefik.
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "3" }
+
+services:
+  dtrack-apiserver:
+    image: dependencytrack/apiserver:4.12.2
+    container_name: dtrack-apiserver
+    environment:
+      ALPINE_DATABASE_MODE: external
+      ALPINE_DATABASE_URL: jdbc:postgresql://postgres:5432/dependencytrack
+      ALPINE_DATABASE_DRIVER: org.postgresql.Driver
+      ALPINE_DATABASE_USERNAME: ${DTRACK_DB_USER:-dependencytrack}
+      ALPINE_DATABASE_PASSWORD: ${DTRACK_DB_PASSWORD:?set DTRACK_DB_PASSWORD}
+    volumes:
+      - dtrack_data:/data
+    mem_limit: ${DTRACK_API_MEM:-4608m}     # Java — the heavy one; the box must have headroom before starting
+    mem_reservation: 2g
+    logging: *logging
+    networks: [shared-infra-net]
+    restart: unless-stopped
+
+  dtrack-frontend:
+    image: dependencytrack/frontend:4.12.2
+    container_name: dtrack-frontend
+    environment:
+      API_BASE_URL: https://dtrack.${EMAIL_DOMAIN:-kanmegne.com}
+    mem_limit: 128m
+    logging: *logging
+    networks: [shared-infra-net]
+    restart: unless-stopped
+
+volumes:
+  dtrack_data:
+
+networks:
+  shared-infra-net:
+    external: true

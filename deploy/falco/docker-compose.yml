@@ -1,0 +1,25 @@
+# Falco — runtime threat detection (shift-right) on the box. READY but OFF by default — start it only
+# when a prod product warrants runtime monitoring (need-first; today: observability + verify-before-deploy
+# + rollback cover the baseline). Modern eBPF → no kernel module to compile. See README.md.
+#
+#   docker compose -f deploy/falco/docker-compose.yml up -d
+
+services:
+  falco:
+    image: falcosecurity/falco:0.39.2
+    container_name: falco
+    restart: unless-stopped
+    privileged: true                       # modern eBPF needs elevated caps + host visibility
+    volumes:
+      - /var/run/docker.sock:/host/var/run/docker.sock:ro
+      - /proc:/host/proc:ro
+      - /boot:/host/boot:ro
+      - /lib/modules:/host/lib/modules:ro
+      - /usr:/host/usr:ro
+      - /etc:/host/etc:ro
+      - ./falco.yaml:/etc/falco/falco.yaml:ro
+    command: ["falco"]
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+    # Optional: add falcosidekick to route alerts to a webhook/Slack/email (see README).

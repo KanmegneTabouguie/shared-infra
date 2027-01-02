@@ -1,0 +1,22 @@
+# Minimal Falco config — modern eBPF, JSON alerts to stdout (captured by docker logging → Grafana).
+# Add falcosidekick for richer routing (Slack/webhook/email → incident-response). See README.md.
+engine:
+  kind: modern_ebpf
+
+rules_files:
+  - /etc/falco/falco_rules.yaml          # shipped default ruleset
+  - /etc/falco/falco_rules.local.yaml    # add local overrides here
+  - /etc/falco/rules.d
+
+json_output: true
+json_include_output_property: true
+log_level: info
+priority: notice                         # alert on notice+ (tune to warning to reduce noise)
+
+stdout_output:
+  enabled: true
+
+# http_output (to falcosidekick) — uncomment when routing alerts:
+# http_output:
+#   enabled: true
+#   url: "http://falcosidekick:2801/"
